@@ -115,6 +115,7 @@ class Audio319 {
       if (k === 'notch') { this.play('r_n' + (1 + Math.random() * 3 | 0), .75, .96 + Math.random() * .08); this.play('notch', .22); return; } if (k === 'lever') { this.play('r_rev', .55); this.play('relay', .2, .8, .3, .12); return; } if (k === 'click') { this.play('r_sw', .75, .95 + Math.random() * .1); return; }
       if (k === 'clunk') { this.play('r_valve', .6); this.play('clunk', .35); return; }
     }
+    if (k === 'purga') { this.play('unload', .75, .8); this.play('unload', .35, 1.5, -.2, .12); return; } if (k === 'peldano') { this.play('clunk', .28, 1.9 + Math.random() * .3); return; } if (k === 'madera') { this.play('clunk', .5, 1.5); return; } if (k === 'fixed') { this.tone(880, [[.09, .05], [.14, 0]], .05); return; }
     if (k === 'click') this.play('click', .5); else if (k === 'clack') this.play('clack', .7); else if (k === 'notch') { this.play('notch', .7, .95 + Math.random() * .1); this.play('relay', .25, 1, .2, .09); }
     else if (k === 'lever') { this.play('lever', .7); this.play('relay', .4, .8, .3, .12); } else if (k === 'blocked') this.play('lever', .4, 1.6); else if (k === 'clunk') this.play('clunk', .8); else if (k === 'pedal') this.play('lever', .25, 1.3);
     else if (k === 'unload') this.play('unload', .22); else if (k === 'slip') this.play('relay', .5); else if (k === 'fire') this.play('clunk', .5, .7); else if (k === 'crank') this.play('clunk', .9, 1.2);
@@ -123,7 +124,7 @@ class Audio319 {
   update(S, dt, L) {
     if (!this.ok) return; const c = this.c, t = c.currentTime, set = (p, v, k = .06) => p.setTargetAtTime(v, t, k), vk = S.vk, rpm = S.rpm, run = S.eng === 'run' || S.eng === 'stop';
     this.out.gain.setTargetAtTime(this.vol, t, .05);
-    const win = this.win, load = Math.min(1, Math.max(S.nEff / 8, S.er && S.thr > 1 && S.sel !== -1 ? .12 : 0));
+    const win = this.win, load = Math.min(1, Math.max(S.nEff / 8, S.er && S.thr > 1 && S.sel !== -1 ? .12 : 0, S.eng === 'run' ? .5 * (S.rack || 0) : 0));
     const RR = this.rec, real = this.real; if (RR) {
       const on = real && S.eng === 'run', ks = !on ? 0 : rpm > 300 ? 1 : Math.max(0, Math.min(1, (t - this.tf - 4.5) / 6)), q = (rpm - 275) / 560; const nr = 1 + .75 * (this.room || 0); set(RR.g.gain, ks * nr * (1.75 - .35 * q), on ? .35 : .12); set(RR.sg.gain, real ? (S.eng === 'run' && rpm > 300 && this.es && this.es.k === 'start' ? 0 : 1.75 * nr) : 0, .3);
       if (real) { this.spread(RR.main, Math.max(200, rpm), .72 + .4 * load, set); this.spread(RR.exh, Math.max(200, rpm), .10 + .72 * Math.pow(load, .7), set); set(RR.lp.frequency, 2300 + 1700 * load + 1400 * q + win * 9000, .15); set(RR.xlp.frequency, 420 + 700 * load + win * 2500, .15); }

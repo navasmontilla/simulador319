@@ -34,11 +34,16 @@ Todos los mandos de la cabina se pulsan o se arrastran. Con teclado:
 | Limpiaparabrisas, faros | M / L |
 | Vistas | 1 a 8 |
 | Pasillo, motor | 9 / 0 |
+| Palanca de cremalleras, junto al motor (mantener) | K |
 | Pausa | P |
 
 ## Arranque del motor
 
-En la portada hay tres opciones: motor en marcha, arranque manual en frío, y arranque automático en el propio motor. En esta última la cámara recorre la sala de máquinas, arranca el diésel con el orden del manual y vuelve al asiento. Dura un minuto y se puede saltar.
+En la portada hay tres opciones: motor en marcha, arranque manual en frío, y arranque automático en el propio motor. En esta última la cámara recorre la sala de máquinas, arranca el diésel con el orden del manual y vuelve al asiento. Antes se ve la locomotora por fuera, se retiran los calces, se purgan los depósitos de aire, se sube por el estribo a la cabina y se suelta el freno de mano; después se carga el freno del tren. Dura casi dos minutos y se puede saltar.
+
+## Averías
+
+En Ajustes, «Averías» permite que salgan al azar durante el viaje o practicar una concreta: relé de tierra, disyuntor saltado, motor caliente, bajo nivel de agua, baja presión de aceite, motor de tracción, panel de freno o freno dinámico. Una guía indica cada paso según el manual. La sobrevelocidad se provoca llevando la palanca de cremalleras al final de la escala.
 
 ## Archivos
 
@@ -48,6 +53,8 @@ En la portada hay tres opciones: motor en marcha, arranque manual en frío, y ar
 | `sim.js` | Física del tren, motor, frenos y ASFA |
 | `cab.js` | Modelo 3D de la cabina |
 | `maq.js` | Sala de máquinas: pasillo, compresor, generador y motor |
+| `ext.js` | Planos exteriores: material, suelo, calces y purgas |
+| `loco.js` | Malla exterior de la locomotora, comprimida (modelo propio) |
 | `world.js` | Línea, señales y paisaje |
 | `post.js` | Iluminación y efectos de imagen |
 | `audio.js` | Sonido |

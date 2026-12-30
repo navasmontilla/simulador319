@@ -48,14 +48,16 @@ class Sim {
     this.bat = hot; this.brk = {}; for (const k of ['bomba', 'control', 'modulos', 'local', 'campoAux', 'ac', 'campoGen', 'freno', 'taco']) this.brk[k] = hot;
     this.aisl = hot ? 1 : 0;                                    // 0 arranque-aislamiento, 1 marcha
     this.sw = { portait: 0, aparatos: hot, discoI: 0, discoD: 0, cabina: 0, antiI: 0, antiD: 0, tenueP: 0, tenueA: hot, bomba: hot, campo: 0, marcha: 0 };
-    this.faros = 0; this.dim = .8; this.wiper = 0; this.heater = 0;
+    this.crem = 0; this.faros = 0; this.dim = .8; this.wiper = 0; this.heater = 0;
     this.thr = 0; this.rev = 0; this.sel = 0; this.selT = -99;
     this.eng = hot ? 'run' : 'off'; this.rpm = hot ? 275 : 0; this.primed = 0; this.crank = 0; this.lock = 0; this.starve = 0; this.temp = hot ? 68 : 38;
     this.nEff = 0; this.F = 0; this.amps = 0; this.Fd = 0; this.dyn = 0; this.slip = 0; this.sand = 0; this.adhCap = 1; this.slipV = 0;
     this.conm = hot ? 1 : 0; this.eq = 3.4; this.tfa = 3.4; this.mr = hot ? 8.8 : 6.2; this.comp = false; this.bcA = 3.8; this.bcT = 3.5; this.dir = 3.2; this.bc = 3.8;
     this.auxilio = 0; this.hold = {}; this.urg = 0; this.socorro = 0; this.emer = null; this.pcs = false; this.pcsArm = false;
     this.dm = { t: 0, st: 0 }; this.asfa = { on: true, ack: 0, last: '', lamp: '', lampT: 0, rebase: 0, trip: false, al: false, key: 1 };
-    this.gr = false; this.grN = 0; this.nextFault = 200 + Math.random() * 300;
+    this.gr = false; this.grN = 0; this.mano = 0; this.mot = 0;                  // selector de motores: 0 todos, 1 = 1-4, 2 = 2-5, 3 = 3-6
+    this.trpA = false; this.trpO = false; this.trpS = false;                    // disparos: bajo nivel de agua, baja presión de aceite, sobrevelocidad
+    this.fault = null; this.bag = []; this.wt = 0; this.nextFault = this.o.faults === 'azar' ? 90 + Math.random() * 90 : 12; this.avT = 0; this.avCut = false;
     this.ev = []; this.dTfa = 0; this.over = 0; this.done = null; this.stats = { over: 0, max: 0, emer: 0 }; this.openT = 0;
   }
   emit(k, d) { this.ev.push([k, d]); }
@@ -106,6 +108,79 @@ class Sim {
   trip(c, m) { if (!this.emer) { this.emer = c; this.pcs = true; this.pcsArm = false; this.stats.emer++; this.emit('emer'); this.msg(m, 1); } }
   clearEmer(c) { if (this.emer === c) { this.emer = null; this.eq = this.tfa; this.msg('Para recuperar potencia: acelerador en RALENTÍ, inversor en NEUTRO y de nuevo en marcha. Después afloja el freno.'); } }
 
+  /* ---------- Rearmes, selector de motores y freno de mano ---------- */
+  rearm(k) {
+    this.emit('click'); const on = this[k]; this[k] = false; if (!on) return;
+    this.msg({ trpA: 'Detector de bajo nivel de agua rearmado.', trpO: 'Botón de baja presión de aceite rearmado.', trpS: 'Palanca de sobrevelocidad armada.' }[k] + (this.eng === 'run' ? '' : ' Ya puedes arrancar.'));
+  }
+  setMot() {
+    if (this.aisl !== 0) { this.msg('Selector de motores bloqueado: pon antes el aislamiento en ARRANQUE-AISLAMIENTO.', 1); this.emit('blocked'); return; }
+    this.mot = (this.mot + 1) % 4; this.emit('clack'); this.msg(['Los seis motores de tracción, conectados.', 'Motores 1 y 4 seccionados.', 'Motores 2 y 5 seccionados. El amperímetro mide justo esa pareja: marcará cero.', 'Motores 3 y 6 seccionados.'][this.mot] + (this.mot ? ' Sin freno dinámico.' : ''));
+  }
+  toggleMano() { this.mano = this.mano > .5 ? 0 : 1; this.emit('clunk'); this.msg(this.mano ? 'Freno de mano apretado.' : 'Freno de mano suelto.'); }
+
+  /* ---------- Averías, según la tabla de localización del manual (pág. 401 a 416) ---------- */
+  startFault(k) {
+    const F = this.fault = { k, t: this.t, n: 0 }; this.emit('fault');
+    if (k === 'tierra') this.ground();
+    else if (k === 'disy') { const L = ['ac', 'modulos', 'campoGen', 'control']; F.b = L[Math.random() * L.length | 0]; this.brk[F.b] = false; this.emit('clack'); }
+    else if (k === 'agua') { this.trpA = true; this.stopEngine('El diésel se para: ha actuado el detector de bajo nivel de agua.'); }
+    else if (k === 'aceite') { this.trpO = true; this.stopEngine('El diésel se para: baja presión de aceite de engrase.'); }
+    else if (k === 'motor') { F.m = 1 + Math.random() * 6 | 0; F.p = (F.m - 1) % 3 + 1; this.ground(); }
+    else if (k === 'freno') { this.brk.freno = false; this.emit('clack'); }
+    else if (k === 'caliente') this.msg('La temperatura del agua sube demasiado: un ventilador del radiador no arranca.', 1);
+  }
+  ground() { this.gr = this.t; this.grN++; if (this.fault) this.fault.n++; this.emit('clack'); this.msg('Relé de tierra: sin potencia.', 1); }
+  endFault(m) { this.fault = null; this.wt = 0; this.nextFault = this.o.faults === 'azar' ? 100 + Math.random() * 120 : 1e9; this.msg(m); this.emit('fixed'); }
+  overspeed() { this.trpS = true; this.fault = { k: 'sobre', t: this.t, n: 0 }; this.emit('clunk'); this.stopEngine('Sobrevelocidad: el dispositivo ha cortado la inyección y el diésel se para.'); }
+  faults(dt, braking) {
+    const F = this.fault, run = this.eng === 'run';
+    if (!F) {
+      if (!this.o.faults || this.done || this.emer) return; const o = this.o.faults;
+      if (o === 'avfreno') { if (braking && this.dyn > .35) this.wt += dt; if (this.wt > 5) { this.wt = -1e9; this.startFault('avfreno'); } return; }
+      if (this.vk > 10 && this.nEff > .5) this.wt += dt; if (this.wt < this.nextFault) return;
+      if (o !== 'azar') { this.startFault(o); return; }
+      if (!this.bag.length) this.bag = ['tierra', 'disy', 'caliente', 'agua', 'aceite', 'motor', 'freno'].filter(k => !(k === 'motor' && this.mot) && !(k === 'freno' && this.auxilio)).sort(() => Math.random() - .5);
+      this.startFault(this.bag.pop()); return;
+    }
+    const k = F.k;
+    if (k === 'tierra') { if (this.gr === false) this.endFault('Relé de tierra repuesto: vuelve la potencia.'); }
+    else if (k === 'disy') { if (this.brk[F.b]) this.endFault('Disyuntor rearmado: todo vuelve a la normalidad.'); }
+    else if (k === 'caliente') { if (this.temp > 95) F.hot = 1; if (this.temp > 104 && run) { this.fault = null; this.startFault('agua'); } else if ((F.hot || this.t - F.t > 40) && this.thr <= 3 && this.temp < 84) this.endFault('El ventilador ha entrado y el agua baja de 84 °C. Puedes volver a pedir potencia.'); }
+    else if (k === 'agua' || k === 'aceite' || k === 'sobre') { if (run && this.aisl === 1 && !this.trpA && !this.trpO && !this.trpS && !this.pcs) this.endFault('Motor otra vez en marcha y con tensión. Sigue el viaje.'); }
+    else if (k === 'motor') {
+      if (this.mot === F.p && this.aisl === 1 && this.gr === false) { this.endFault('Pareja averiada fuera de servicio. Sigues con cuatro motores, menos tiro y sin freno dinámico.'); return; }
+      if (this.gr === false && this.mot !== F.p && Math.abs(this.amps0) > 120) { F.w = (F.w || 0) + dt; if (F.w > 7) { F.w = 0; this.ground(); } }
+    }
+    else if (k === 'freno') { if (this.brk.freno) { F.w = (F.w || 0) + dt; if (F.w > 1.5) { F.w = 0; F.n++; this.brk.freno = false; this.emit('clack'); this.msg('El disyuntor FRENO vuelve a saltar: el panel de freno está averiado.', 1); } } if (this.auxilio) this.endFault('Freno de auxilio en servicio: la palanca del freno directo manda ahora en locomotora y tren. Actúa sin graduación, así que con tiento.'); }
+    else if (k === 'avfreno') { this.avT += dt; if (this.sel !== -1 || this.thr <= 3) { this.avT = 0; this.endFault('Esfuerzo de frenado corregido: se apaga AVISO FRENO.'); } else if (this.avT > 6 && !this.avCut) { this.avCut = true; this.msg('Freno dinámico desconectado por sobreintensidad.', 1); } }
+  }
+  /* Qué hacer ahora, paso a paso: [texto, vista] */
+  help() {
+    const F = this.fault; if (!F) return null; const k = F.k, stop = () => this.vk > 3 ? ['El diésel está parado. Detén el tren con el freno: a la sala de máquinas no se va en marcha.', 'freno'] : null;
+    const gnd = () => this.t - this.gr < 10 ? ['Relé de tierra: espera 10 s antes de tocar nada.', 'pupitre'] : ['Pulsa REPOS. R. TIERRA en el pupitre.', 'pupitre'];
+    if (k === 'tierra') return gnd();
+    if (k === 'disy') return ['Ha saltado un disyuntor. Busca en la zona negra del armario el que está en OFF y rearmalo.', 'armario'];
+    if (k === 'caliente') return ['Motor caliente: ' + Math.round(this.temp) + ' °C. Baja el acelerador al punto 2 o menos hasta que enfríe; a 104 °C se para.', 'conducir'];
+    if (k === 'avfreno') return ['AVISO FRENO: exceso de corriente en el freno dinámico. Retrocede la palanca al punto 3 o menos.', 'combinador'];
+    if (k === 'motor') {
+      if (F.n < 2) return this.gr !== false ? gnd() : ['Repuesto. Vigila si vuelve a actuar.', 'conducir'];
+      const P = ['', '1 Y 4', '2 Y 5', '3 Y 6'][F.p];
+      if (this.mot !== F.p) return this.aisl ? ['Golpes en el motor de tracción ' + F.m + '. Acelerador en ralentí y aislamiento en ARRANQUE-AISLAMIENTO.', 'armario'] : ['Gira SELECTOR MOTORES hasta ' + P + ' FUERA.', 'armario'];
+      return this.aisl ? gnd() : ['Pareja ' + P + ' fuera. Devuelve el aislamiento a MARCHA.', 'armario'];
+    }
+    if (k === 'freno') return [F.n ? 'No insistas: deja el disyuntor FRENO abierto y gira la llave roja de AUXILIO. Frenarás con el freno directo.' : 'El freno automático no responde: ha saltado el disyuntor FRENO. Prueba a rearmarlo una vez; si insiste, usa el freno de AUXILIO.', F.n ? 'auxilio' : 'armario'];
+    /* Motor parado por un dispositivo de protección */
+    const s = stop(); if (s) return s;
+    if (this.eng !== 'run') {
+      if (this.thr > 0) return ['Acelerador en ralentí.', 'combinador']; if (this.aisl) return ['Aislamiento en ARRANQUE-AISLAMIENTO.', 'armario'];
+      if (this.trpA) return ['Junto al motor, oprime el botón rojo REARME BAJO NIVEL DE AGUA.', 'rearme']; if (this.trpO) return ['Oprime el botón BAJA PRESIÓN DE ACEITE del regulador.', 'aceite']; if (this.trpS) return ['Vuelve a armar la palanca de SOBREVELOCIDAD, junto a la de cremalleras.', 'sobre'];
+      if (this.primed < 1) return ['Mantén CEBADO hasta que el cristal de retorno quede sin burbujas.', 'mando']; return ['Mantén ARRANQUE MOTOR hasta que prenda.', 'mando'];
+    }
+    if (!this.aisl) return ['Motor en marcha. Aislamiento en MARCHA.', 'armario'];
+    return ['Repón el control neumático: acelerador en ralentí, inversor en NEUTRO y de nuevo en marcha.', 'combinador'];
+  }
+
   /* ---------- Paso de integración ---------- */
   step(dt) {
     this.t += dt; const h = this.hold, vk = this.vk;
@@ -118,7 +193,8 @@ class Sim {
     if (canCrank) {
       if (this.eng !== 'crank') { this.eng = 'crank'; this.crank = 0; this.emit('crank'); if (!(this.brk.campoGen && this.brk.ac && this.brk.campoAux)) this.msg('Riesgo para los motores de arranque: faltan disyuntores de campo o control C.A.', 1); }
       this.crank += dt; this.rpm = toward(this.rpm, 95, dt * 70);
-      if (this.crank > 3.2 && this.primed >= 1 && fuel) { this.eng = 'run'; this.emit('fire'); this.msg('Motor diésel en marcha. Pulsador de bajo nivel de agua rearmado.'); }
+      const trp = this.trpA || this.trpO || this.trpS; if (this.crank > 3.2 && trp && !this._tr) { this._tr = 1; this.msg('Gira pero no prende: hay un dispositivo de protección sin rearmar.', 1); } if (!trp) this._tr = 0;
+      if (this.crank > 3.2 && this.primed >= 1 && fuel && !trp) { this.eng = 'run'; this.emit('fire'); this.msg('Motor diésel en marcha. Pulsador de bajo nivel de agua rearmado.'); }
       else if (this.crank > 15) { this.lock = 120; this.msg('15 s de arranque sin éxito: espera 2 minutos.', 1); }
     } else if (this.eng === 'crank') { this.eng = 'off'; }
     if (h.arrancar && !canCrank && this.eng !== 'run' && !this._cr) { this.msg(this.lock ? 'Motores de arranque enfriándose: ' + Math.ceil(this.lock) + ' s.' : !this.bat ? 'Seccionador de batería abierto.' : this.aisl ? 'El arranque exige el conmutador en ARRANQUE-AISLAMIENTO.' : 'Faltan los disyuntores CONTROL o CONTROL LOCAL.', 1); }
@@ -128,19 +204,23 @@ class Sim {
     }
     const er = this.eng === 'run' && this.aisl === 1 && this.sw.marcha && !this.pcs && !this.gr && this.brk.control && this.brk.ac;
     this.er = er;
-    const braking = this.sel === -1 && this.rev !== 0 && er && this.sw.campo && this.brk.campoGen && this.t - this.selT > 10;
+    const braking = this.sel === -1 && this.rev !== 0 && er && this.sw.campo && this.brk.campoGen && this.t - this.selT > 10 && !this.mot && !this.avCut; if (this.sel !== -1) this.avCut = false;
     if (this.eng === 'run') {
       let r = 275; if (er) r = this.sel === -1 ? (this.thr > .4 ? 435 : 275) : 275 + 80 * Math.max(0, this.thr - 1);
-      this.rpm += clamp(r - this.rpm, -62 * dt, (this.rpm < 270 ? 130 : 48) * dt);
-      const Tt = 62 + 20 * this.nEff / 8; this.temp += (Tt - this.temp) * dt / (this.temp < 55 ? 260 : 160);
+      /* Palanca de cremalleras: en la mano abre inyección por encima del regulador, y sin carga el motor sube deprisa; en cero, se para */
+      const man = this.crem > .02 ? 275 + 560 * Math.min(1, this.crem) + 1400 * Math.max(0, this.crem - .93) : 0, hand = man > r; if (hand) r = man; this.rack = hand ? clamp((r - this.rpm) / 160, 0, 1) : Math.max(0, (this.rack || 0) - dt * 3);
+      this.rpm += clamp(r - this.rpm, -62 * dt, (this.rpm < 270 ? 130 : hand ? 60 + 90 * this.rack : 48) * dt);
+      if (this.rpm > 905 && !this.trpS) this.overspeed();
+      this.cut = this.crem < -.9 ? (this.cut || 0) + dt : 0; if (this.cut > .25) { this.cut = 0; this.stopEngine('Cremalleras en inyección nula: motor diésel parado.'); }
+      const hf = this.fault && this.fault.k === 'caliente', Tt = hf ? (this.thr <= 3 ? 68 : 118) : 62 + 20 * this.nEff / 8; this.temp += (Tt - this.temp) * dt / (hf ? 55 : this.temp < 55 ? 260 : this.temp > 84 ? 60 : 160);
     } else if (this.eng !== 'crank') { this.rpm = toward(this.rpm, 0, dt * 85); if (this.eng === 'stop' && this.rpm < 1) { this.eng = 'off'; this.primed = 0; } }
 
     /* Tracción */
     const pull = er && this.sw.campo && this.brk.campoGen && this.brk.modulos && this.sel === 1 && this.rev !== 0 && this.thr >= 1;
-    const nT = pull ? Math.min(this.thr, (this.rpm - 275) / 80 + 1.25) : 0;
+    const nT = pull ? Math.min(this.thr, (this.rpm - 275) / 80 + 1.25, this.temp > 95 ? 4 : 8) : 0, nm = this.mot ? 4 / 6 : 1;
     this.nEff = toward(this.nEff, nT, dt * (nT > this.nEff ? .55 : 2.2));
-    let F = tractive(this.nEff, vk);
-    const mu0 = this.o.rain ? .21 : .33, mu = mu0 * (7.5 / (vk + 44) + .161) / .3315 * (this.sand > 0 ? 1.18 : 1), lim = mu * 110 * G;
+    let F = tractive(this.nEff, vk) * nm;
+    const mu0 = this.o.rain ? .21 : .33, mu = mu0 * (7.5 / (vk + 44) + .161) / .3315 * (this.sand > 0 ? 1.18 : 1), lim = mu * 110 * G * nm;
     if (F * this.adhCap > lim && this.slip <= 0) { this.slip = 1.1; this.sand = 6; this.adhCap = Math.max(.25, lim / F * .8); this.emit('slip'); }
     if (this.slip > 0) { this.slip -= dt; this.slipV = Math.min(12, this.slipV + dt * 9); } else { this.slipV = Math.max(0, this.slipV - dt * 9); this.adhCap = Math.min(1, this.adhCap + dt * .035); }
     this.adhCap = Math.min(this.adhCap, Math.max(.2, F > 1 ? lim * .985 / F + (this.slip > 0 ? 0 : .03) : 1));
@@ -148,7 +228,7 @@ class Sim {
     F *= this.adhCap; this.F = F;
     const dT = braking ? clamp(this.thr / 8, 0.04, 1) : 0; this.dyn = toward(this.dyn, dT, dt * .35);
     this.Fd = dynBrake(vk) * this.dyn;
-    const I = this.dyn > .01 ? -600 * this.dyn * clamp(vk / 12, 0, 1) : motorAmps(F, vk); this.amps += (I - this.amps) * Math.min(1, dt * 3);
+    const I = this.dyn > .01 ? -600 * this.dyn * clamp(vk / 12, 0, 1) : motorAmps(F / nm, vk); this.amps0 = (this.amps0 || 0) + (I - (this.amps0 || 0)) * Math.min(1, dt * 3); this.amps = this.mot === 2 ? 0 : this.amps0;
 
     /* Aire: depósito principal ~9 kg/cm², T.F.A. 5 kg/cm² */
     if (this.mr < 8) this.comp = true; if (this.mr > 9.3) { if (this.comp) this.emit('unload'); this.comp = false; }
@@ -187,8 +267,8 @@ class Sim {
     if (this.pcs && !this.emer && this.thr <= 0) { if (this.rev === 0) this.pcsArm = true; else if (this.pcsArm) { this.pcs = false; this.pcsArm = false; this.msg('Control neumático repuesto.'); } }
 
     /* Averías */
-    if (this.o.faults && this.t > this.nextFault && this.amps > 250 && !this.gr) { this.gr = this.t; this.grN++; this.nextFault = this.t + 240 + Math.random() * 400; this.msg('Relé de tierra: espera 10 s y pulsa REPOSICIÓN.', 1); }
-    this.alarm = this.gr !== false || (this.aisl === 1 && this.sw.marcha && this.sw.bomba && lv && (this.eng !== 'run' || !this.brk.ac));
+    this.faults(dt, braking);
+    this.alarm = this.gr !== false || lv && this.temp > 95 || (this.aisl === 1 && this.sw.marcha && this.sw.bomba && lv && (this.eng !== 'run' || !this.brk.ac));
 
     /* ASFA analógico */
     const A = this.asfa; if (A.rebase > 0 && (A.rebase -= dt) <= 0) { A.rebase = 0; A.key = 1; this.emit('clack'); } if (A.lampT > 0 && (A.lampT -= dt) <= 0 && !A.trip) A.lamp = '';
@@ -198,7 +278,7 @@ class Sim {
     const T = this.o.tons, V = vk, len = 20 + this.o.wagons * 14;
     const grade = (LINE.gradeAt(this.s) * 110 + (T ? (LINE.gradeAt(this.s - len * .3) + LINE.gradeAt(this.s - len * .8)) / 2 * T : 0)) / 1000 * G;
     const res = (110 * 16 + 20 * V + .55 * V * V) / 1000 + T * (2 + V * V / 2400) / 100 + Math.abs(LINE.curvAt(this.s)) * 600 * G * this.mass / 1000 * 1;   // [est]
-    const kf = .62 + .38 * Math.exp(-V / 28), brake = Math.min(118 * this.bc / 3.8 * kf, mu * 110 * G) + T * .47 * this.bcT / 3.8 * kf * 1.15;            // [est]
+    const kf = .62 + .38 * Math.exp(-V / 28), brake = Math.min(118 * this.bc / 3.8 * kf, mu * 110 * G) + 55 * this.mano + T * .47 * this.bcT / 3.8 * kf * 1.15;            // [est]
     let drive = F * this.rev - grade; const oppose = res + brake + this.Fd, m = this.mass * 1.07;
     if (Math.abs(this.v) < .02 && Math.abs(drive) <= res + (T ? T * .02 : 1) + brake) { this.a = 0; this.v = 0; }
     else { const dir = Math.abs(this.v) < .02 ? Math.sign(drive) : Math.sign(this.v), a = (drive - dir * oppose) / m; const v1 = this.v + a * dt; this.a = a; this.v = (this.v !== 0 && Math.sign(v1) !== Math.sign(this.v)) ? 0 : v1; }
@@ -225,7 +305,7 @@ class Sim {
   nextSignal() { for (const g of this.signals) if (g.s > this.s) return { d: g.s - this.s, name: ASPECT[g.a], a: g.a }; return null; }
   lamps() {
     const p = this.hold.prueba && this.lowV, l = this.lowV, bl = this.t % .5 < .25;
-    return { neum: p || l && this.pcs, avfreno: p, engmotor: p || l && this.eng === 'off' && this.aisl === 1 && this.sw.marcha, caliente: p || this.temp > 95, tierra: p || l && this.gr !== false, hm: p || l && this.dm.st > 0, patin: p || l && this.slip > 0 && bl, ca: p || l && this.aisl === 1 && this.sw.marcha && (this.eng !== 'run' || !this.brk.ac), engcomp: p, sobre: p || l && this.eq > 5.06 };
+    return { neum: p || l && this.pcs, avfreno: p || l && this.fault && this.fault.k === 'avfreno' && bl, engmotor: p || l && this.eng !== 'run' && this.eng !== 'crank' && this.aisl === 1 && this.sw.marcha, caliente: p || l && this.temp > 95, tierra: p || l && this.gr !== false, hm: p || l && this.dm.st > 0, patin: p || l && this.slip > 0 && bl, ca: p || l && this.aisl === 1 && this.sw.marcha && (this.eng !== 'run' || !this.brk.ac), engcomp: p, sobre: p || l && this.eq > 5.06 };
   }
 }
 const API = { Sim, LINE, tractive, dynBrake, motorAmps, clamp };
