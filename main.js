@@ -1,0 +1,208 @@
+(function () {
+'use strict';
+THREE.ColorManagement.enabled = false;
+const $ = i => document.getElementById(i), T = THREE, { Sim, LINE, clamp } = S319, PI = Math.PI, touch = matchMedia('(pointer:coarse)').matches;
+const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
+let S, cab, maq = null, walk = null, auto = null, W, R, audio = new A319.Audio319(), running = false, paused = false, mode = 'dia';
+const env = { press: {}, pedalUp: 0, visor: false, win: 0, fan: 0, flexo: 0, door: 0, night: 0, rain: false, paso: 0, paso2: 0, crem: 0 };
+const cv = $('cv'), wc = new T.PerspectiveCamera(60, 1, .4, 5000), cc = new T.PerspectiveCamera(60, 1, .06, 20);
+/* ---------- Vistas ---------- */
+const V = {
+  conducir: { p: [.78, 1.44, -.24], y: .07, x: -.30, f: 70 }, pupitre: { p: [.81, 1.18, -.90], y: 0, x: -.835, f: 46 }, combinador: { p: [.88, .96, -.63], y: 1.14, x: -.6, f: 46 },
+  freno: { p: [1.12, 1.34, -.6], y: -.36, x: -1.06, f: 56 }, asfa: { p: [.465, 1.075, -.71], y: .5, x: -.27, f: 34 }, armario: { p: [-.05, 1.32, -.86], y: PI, x: -.13, f: 58 }, puerta: { p: [.1, 1.45, -.42], y: -PI / 2 + .02, x: -.13, f: 72 }, ayudante: { p: [-.9, 1.4, -.35], y: -.12, x: -.22, f: 66 },
+  retrovisor: { p: [.82, 1.43, -.26], y: -.80, x: -.10, f: 29 },
+  pasillo: { p: [1.05, 1.44, 4.95], y: PI, x: -.1, f: 66, m: 1 }, motor: { p: [1.03, 1.42, 11.1], y: .60, x: -.21, f: 60, m: 1 }, mando: { p: [.13, 1.36, 10.93], y: .955, x: -.2, f: 60, m: 1, lx: -.38, lp: [.2, 1.38, 10.98], lf: 62 }, palanca: { p: [.86, 1.4, 10.78], y: .42, x: -.36, f: 58, m: 1, lx: -.55, lp: [.84, 1.42, 10.82], lf: 64 }, rearme: { p: [.2, 1.36, 10.68], y: .72, x: -.42, f: 50, m: 1, lx: -.55 }, paso: { p: [.62, 1.5, -.12], y: PI + .42, x: -.12, f: 66 } };
+/* Encuadres para pantalla vertical: hw es la tangente de la media anchura que debe caber */
+const VP = { conducir: { p: [.78, 1.44, -.24], y: .05, x: -.36, hw: .43 }, pupitre: { p: [.81, 1.52, -.55], y: 0, x: -.86, hw: .325 }, combinador: { p: [.88, .96, -.63], y: 1.09, x: -.69, hw: .34 }, asfa: { p: [.465, 1.075, -.71], y: .5, x: -.36, hw: .30 }, armario: { p: [-.05, 1.36, -1.33], y: PI, x: -.12, hw: .425 } };
+const VW = n => { const v = V[n], w = VP[n], a = innerWidth / innerHeight; return w && a < .8 ? { p: w.p, y: w.y, x: w.x, f: Math.min(82, 360 / PI * Math.atan(w.hw / a)) / 1.22 } : v.lx && a > 1 ? { p: v.lp || v.p, y: v.y, x: v.lx, f: v.lf || v.f, m: v.m } : v; };
+const cam = { p: new T.Vector3(...V.conducir.p), y: V.conducir.y, x: V.conducir.x, f: 64, tp: new T.Vector3(...V.conducir.p), ty: V.conducir.y, tx: V.conducir.x, tf: 66, v: 'conducir' };
+const mark = n => { const b = n === 'mando' || n === 'palanca' || n === 'rearme' ? 'motor' : n; document.querySelectorAll('#views button').forEach(q => q.setAttribute('aria-pressed', q.dataset.v === b)); };
+const turn = (a, b) => { while (b - a > PI) b -= 2 * PI; while (a - b > PI) b += 2 * PI; return b; };
+function view(n) {
+  const v = V[n] && VW(n); if (!v || auto) return; const inM = cam.p.z > .8;
+  if (v.m || inM) { if (S && S.vk > 3) { msg('No abandones el puesto con el tren en marcha.', 1); return; } go(n); return; }
+  walk = null; cam.v = n; cam.tp.set(...v.p); cam.y = turn(v.y, cam.y); if (Math.abs(v.y - cam.y) > PI) cam.y += 2 * PI * Math.sign(v.y - cam.y); cam.ty = v.y; cam.tx = v.x; cam.tf = v.f; mark(n);
+}
+/* ---------- Andar por la locomotora: nudos del recorrido real entre el asiento y el frente del motor ---------- */
+const NODE = [[.42, 1.5, -.28], [.6, 1.53, .02], [.95, 1.53, .36], [1.07, 1.5, .84], [1.06, 1.44, 1.35], [1.05, 1.43, 4.16], [1.05, 1.43, 7.5], [1.05, 1.43, 10.1], [1.03, 1.42, 11.1]].map(p => new T.Vector3(...p));
+function needMaq() { if (maq) return; maq = MAQ.build(R, cab, low || !hq); }
+function go(n, wait) {
+  const v = VW(n); if (v.m || cam.p.z > .8) needMaq(); cam.v = n; mark(n); const to = new T.Vector3(...v.p), near = q => NODE.reduce((b, m, i) => m.distanceToSquared(q) < NODE[b].distanceToSquared(q) ? i : b, 0), a = near(cam.p), b = near(to), pts = [cam.p.clone()];
+  if (a !== b) for (let i = a, d = Math.sign(b - a); ; i += d) { const q = NODE[i]; if (q.distanceTo(pts[pts.length - 1]) > .3 && q.distanceTo(to) > .3) pts.push(q); if (i === b) break; }
+  pts.push(to); if (pts[0].distanceTo(to) < .02) { cam.ty = turn(cam.y, v.y); cam.tx = v.x; cam.tf = v.f; cam.tp.copy(to); walk = { c: null, L: 0, u: 1, d: .9, t: 0, v, w: 0 }; return; }
+  const c = new T.CatmullRomCurve3(pts, false, 'centripetal'), L = c.getLength(); walk = { c, L, d: reduce ? .01 : Math.max(1.1, L / 1.35 + .5), t: 0, u: 0, v, w: reduce ? 0 : wait || 0, st: 0, cross: q => Math.min(pts[0].z, to.z) < q && Math.max(pts[0].z, to.z) > q };
+}
+const EP = q => q * q * (3 - 2 * q), pw = new T.Vector3(), pa = new T.Vector3();
+function walkTick(dt) {
+  const w = walk; if (!w) return; const v = w.v; if (w.w > 0) { w.w -= dt; }
+  if (w.c && w.w <= 0) { w.t += dt; const u = w.u = Math.min(1, w.t / w.d), e = Math.min(1, w.L > 3 ? (u < .08 ? u * u / .16 : u > .92 ? 1 - (1 - u) * (1 - u) / .16 : u - .04) / .92 : EP(u)); w.c.getPointAt(Math.max(0, Math.min(1, e)), pw); const ds = pw.distanceTo(cam.p), sp = ds / Math.max(dt, .001); cam.p.copy(pw); cam.tp.copy(pw); w.dist = (w.dist || 0) + ds; const bob = Math.min(1, sp / 1.2) * (reduce ? 0 : 1); cam.bob = { y: -Math.abs(Math.sin(w.dist * PI / .74)) * .022 * bob, r: Math.sin(w.dist * PI / .74) * .006 * bob };
+    if (w.dist > (w.st + 1) * .74) { w.st++; if (audio.ok) { const mq = cam.p.z > .9; audio.play('clunk', mq ? .13 : .08, 1.5 + Math.random() * .3, (w.st & 1 ? .15 : -.15)); if (mq) audio.play('clack', .05, .7 + Math.random() * .1); } } }
+  else cam.bob = null;
+  const u = w.c ? w.u : 1, far = w.c && w.L > 1.2 && u < 1 - Math.min(.45, 1.1 / w.L); let y = v.y, x = v.x; if (far) { w.c.getPointAt(Math.min(1, u + .7 / w.L), pa); pa.sub(cam.p); if (cam.p.z > 1.2) pa.x -= .17; if (Math.hypot(pa.x, pa.z) > .05) { y = Math.atan2(-pa.x, -pa.z); x = -.1; } }
+  const k = Math.min(1, dt * (reduce ? 60 : 3.2)); cam.y += (turn(cam.y, y) - cam.y) * k; cam.x += (x - cam.x) * k; cam.f += ((far ? 68 : v.f) - cam.f) * k; cam.ty = cam.y; cam.tx = cam.x; cam.tf = cam.f;
+  /* Puertas: se abren al acercarse y se cierran detrás */
+  if (w.c) { const z = cam.p.z; if (w.cross(.86)) { const o = Math.abs(z - .86) < 1.35 && u < 1 ? 1 : 0; if (o !== env.paso) { env.paso = o; S.emit('clunk'); } } if (w.cross(4.16)) { const o = Math.abs(z - 4.16) < 1.7 && u < 1 ? 1 : 0; if (o !== env.paso2) { env.paso2 = o; S.emit('clunk'); } } }
+  if (u >= 1 && Math.abs(turn(cam.y, v.y) - cam.y) < .02 && Math.abs(cam.x - v.x) < .02) { cam.bob = null; cam.ty = turn(cam.y, v.y); cam.tx = v.x; cam.tf = v.f; walk = null; }
+}
+/* ---------- Arranque automático en el propio motor, con el orden del manual (págs. 201, 204 y 306 a 309) ---------- */
+function autoStart() {
+  const L = [], cap = t => { $('ct').textContent = t; }, at = (d, f, t) => L.push({ d, in: () => { t && cap(t); f && f(); } }), walkTo = (n, t, by) => L.push({ in: () => { t && cap(t); go(n, .0); }, do: () => { if (by) cap(by(cam.p.z)); return !walk; } });
+  walkTo('armario', 'Arranque en el propio motor. Primero, el armario eléctrico.'); at(.7, () => S.toggleBat(), 'Seccionador de batería, cerrado.'); at(.5);
+  Object.keys(S.brk).forEach((k, i) => at(.24, () => { if (!S.brk[k]) S.toggleBrk(k); }, i ? '' : 'Los nueve disyuntores de la zona negra, en ON.')); at(.6);
+  walkTo('pupitre', 'En el pupitre, bomba de combustible y control.'); at(.9, () => S.toggle('bomba'), 'Bomba de combustible y control, conectada.');
+  walkTo('motor', 'Por la puerta de paso, hacia la sala de máquinas.', z => z < 1 ? 'Por la puerta de paso, hacia la sala de máquinas.' : z < 4.1 ? 'Compresor y soplante de los motores de tracción.' : z < 6 ? 'Generador principal, acoplado al diésel.' : z < 9.8 ? 'Motor diésel 16-567E: 16 cilindros en V.' : 'Frente de accesorios del motor.');
+  at(1.4, null, 'Frente de accesorios: regulador, bomba de agua y palanca de cremalleras.'); walkTo('mando', 'Conmutador de cebado y arranque.');
+  L.push({ in: () => { cap('CEBADO DE COMBUSTIBLE, hasta que el cristal de retorno quede sin burbujas.'); S.emit('click'); }, do: (dt, t) => { S.hold.cebar = 1; return S.primed >= 1 || t > 12; } }); at(.9, () => { S.hold.cebar = 0; S.emit('click'); }, 'Combustible limpio, sin burbujas.');
+  walkTo('palanca', 'Palanca de cremalleras de los inyectores.'); at(1.3, () => { env.crem = 1 / 3; S.emit('lever'); }, 'Palanca de cremalleras a un tercio de la escala.');
+  L.push({ in: () => { cap('Conmutador en ARRANQUE MOTOR, 15 segundos como máximo.'); S.emit('click'); }, do: (dt, t) => { S.hold.arrancar = 1; if (cam.p.z > 9) { cam.bob = { y: Math.sin(t * 60) * .0012, r: 0 }; } return S.eng === 'run' || t > 14; } });
+  at(1.5, () => { S.hold.arrancar = 0; }, 'El diésel ha prendido.'); at(1.4, () => { env.crem = 0; cam.bob = null; S.emit('lever'); }, 'El regulador toma el mando: se suelta la palanca.');
+  walkTo('rearme', 'Dispositivo de bajo nivel de agua.'); at(1.2, () => { env.press.agua = .35; S.emit('click'); }, 'Botón de bajo nivel de agua, rearmado.'); walkTo('motor', 'Motor al ralentí, 275 r.p.m.'); at(1.6);
+  walkTo('armario', 'De vuelta a la cabina.', z => z > 1 ? 'De vuelta a la cabina.' : 'Armario eléctrico: interruptor de aislamiento.'); at(1.1, () => { S.aisl = 1; S.emit('clack'); }, 'Aislamiento en MARCHA.');
+  walkTo('pupitre', 'Campo del generador y marcha del motor.'); at(.5, () => S.toggle('campo'), 'Campo generador, conectado.'); at(.8, () => S.toggle('marcha'), 'Marcha motor, conectada.'); at(.6, () => { S.conm = 1; S.emit('clack'); }, 'Conmutador de control de freno en SERVICIO.'); walkTo('conducir', 'Todo listo. El tren es tuyo.');
+  auto = { L, i: 0, t: 0 }; document.body.classList.add('auto');
+}
+function autoTick(dt) { const A = auto; if (!A) return; const q = A.L[A.i]; if (!q) { autoEnd(); return; } if (!q.s) { q.s = 1; A.t = 0; q.in && q.in(); } else A.t += dt; if (q.do ? q.do(dt, A.t) : A.t >= q.d) A.i++; }
+function autoEnd(skip) {
+  if (!auto) return; auto = null; document.body.classList.remove('auto'); S.hold = {}; env.crem = 0; cam.bob = null;
+  if (skip) { S.bat = true; for (const k in S.brk) S.brk[k] = true; S.sw.bomba = S.sw.campo = S.sw.marcha = 1; S.aisl = 1; S.conm = 1; S.primed = 1; if (S.eng !== 'run') { S.eng = 'run'; S.rpm = 275; audio.tf = -99; } walk = null; env.paso = env.paso2 = 0; const v = VW('conducir'); cam.v = 'conducir'; cam.p.set(...v.p); cam.tp.copy(cam.p); cam.y = cam.ty = v.y; cam.x = cam.tx = v.x; cam.f = cam.tf = v.f; mark('conducir'); }
+  gi = -1; msg('Motor en marcha. Ahora, inversor ADELANTE, selectora en 1 y afloja los frenos.');
+}
+$('cs').onclick = () => autoEnd(true);
+/* ---------- Mandos: qué hace cada pieza ---------- */
+const NAME = { thr: 'Acelerador', rev: 'Inversor', sel: 'Selectora', bat: 'Seccionador de batería', aisl: 'Interruptor de aislamiento', cebar: 'Cebado de combustible (mantener)', arrancar: 'Arranque del motor (mantener)', parada: 'Parada motor', faros: 'Luz intensiva de faros', dim: 'Regulación de luz de aparatos', llamada: 'Llamada', reposicion: 'Reposición del relé de tierra', prueba: 'Prueba de luces (mantener)', urg: 'Freno de urgencia', conm: 'Conmutador de control de freno', freno: 'Freno automático: adelante afloja, atrás frena (mantener)', directo: 'Freno directo: adelante afloja, atrás frena (mantener)', rapido: 'Afloje rápido (mantener)', sobrecarga: 'Sobrecarga (mantener)', asfaalarm: 'Alarma ASFA', asfaU: 'Llave ASFA (girar hacia arriba)', asfaD: 'Llave ASFA (girar hacia abajo)', asfaack: 'Reconocimiento ASFA', asfarearm: 'Rearme ASFA', bocina: 'Bocina (mantener)', hm: 'Pedal de hombre muerto', hm2: 'Pulsador de hombre muerto', auxilio: 'Freno de auxilio', calefactor: 'Calefactor', socorro: 'Válvula de socorro', ventana: 'Ventanilla', visor: 'Quitasol', fan: 'Ventilador', flexo: 'Flexo', puerta: 'Puerta', paso: 'Puerta a la sala de máquinas', cremallera: 'Palanca de cremalleras' };
+const SWN = { portait: 'Luz portait', aparatos: 'Luz de aparatos', discoI: 'Disco señal izquierda', discoD: 'Disco señal derecha', cabina: 'Luz de cabina', antiI: 'Antivaho izquierdo', antiD: 'Antivaho derecho', tenueP: 'Luz tenue posterior', tenueA: 'Luz tenue anterior', bomba: 'B. combustible y control', campo: 'Campo generador', marcha: 'Marcha motor' };
+const BRN = { bomba: 'Bomba de combustible', control: 'Control', modulos: 'Control módulos', local: 'Control local', campoAux: 'Campo generador auxiliar', ac: 'Control A.C.', campoGen: 'Campo generador', freno: 'Freno', taco: 'Tacómetro' };
+const KEYP = ['DESCONECTADO', 'CONECTADO', 'REBASE AUTORIZADO'];
+const POS = { asfaU: () => KEYP[S.asfa.key], asfaD: () => KEYP[S.asfa.key], thr: () => S.thr === -1 ? 'PARAR' : S.thr === 0 ? 'RALENTÍ' : S.sel === -1 ? 'freno ' + S.thr.toFixed(1) : 'punto ' + S.thr, rev: () => ['ATRÁS', 'NEUTRO', 'ADELANTE'][S.rev + 1], sel: () => ['B', 'OFF', '1'][S.sel + 1], bat: () => S.bat ? 'cerrado' : 'abierto', aisl: () => S.aisl ? 'MARCHA' : 'ARRANQUE-AISLAMIENTO', conm: () => ['AISLAMIENTO', 'SERVICIO', 'NEUTRO'][S.conm], faros: () => ['posterior', 'apagada', 'anterior'][S.faros + 1], dim: () => Math.round(S.dim * 100) + ' %', auxilio: () => S.auxilio ? 'AUXILIO' : 'normal', urg: () => S.urg ? 'aplicado' : 'sin aplicar' };
+function label(id) { if (id.startsWith('sw:')) { const k = id.slice(3); return SWN[k] + ': ' + (S.sw[k] ? 'conectado' : 'desconectado'); } if (id.startsWith('brk:')) { const k = id.slice(4); return 'Disyuntor ' + BRN[k] + ': ' + (S.brk[k] ? 'ON' : 'OFF'); } return NAME[id] + (POS[id] ? ': ' + POS[id]() : ''); }
+const HOLD = { cebar: 'cebar', arrancar: 'arrancar', prueba: 'prueba', rapido: 'rapido', sobrecarga: 'sobrecarga', bocina: 'bocina' };
+const click = () => S.emit('click');
+const TAP = { bat: () => S.toggleBat(), aisl: () => { S.aisl ^= 1; S.emit('clack'); }, parada: () => S.stopButton(), faros: () => { S.faros = S.faros === 0 ? 1 : S.faros === 1 ? -1 : 0; click(); }, dim: () => { S.dim = S.dim >= 1 ? 0 : Math.min(1, S.dim + .2); click(); }, llamada: click, reposicion: () => S.resetGround(), urg: () => S.toggleUrg(), conm: () => { S.conm = (S.conm + 1) % 3; S.emit('clack'); }, asfaack: () => S.asfaAck(), asfarearm: () => S.asfaRearm(), asfaalarm: () => S.asfaAlarm(), asfaU: () => S.asfaKey(-1), asfaD: () => S.asfaKey(1), hm: dead, hm2: dead, auxilio: () => { S.auxilio ^= 1; S.emit('clack'); S.msg(S.auxilio ? 'Auxilio: el freno directo manda ahora sobre locomotora y tren.' : 'Freno de auxilio en posición normal.'); }, calefactor: () => { S.heater ^= 1; click(); }, socorro: () => S.toggleSocorro(), ventana: () => { env.win ^= 1; S.emit('lever'); }, visor: () => { env.visor = !env.visor; click(); }, fan: () => { env.fan ^= 1; click(); }, puerta: () => { if (!env.door && S.vk > 3) { S.msg('No se abre la puerta en marcha.', 1); S.emit('blocked'); return; } env.door ^= 1; S.emit('clunk'); }, flexo: () => { env.flexo ^= 1; click(); }, paso: () => { if (!walk) { needMaq(); env.paso ^= 1; S.emit('clunk'); } }, cremallera: () => { env.crem = env.crem ? 0 : 1 / 3; S.emit('lever'); } };
+function dead() { S.deadman(); env.pedalUp = .25; }
+function press(id) { if (!running || paused) return; audio.c && audio.c.state === 'suspended' && audio.c.resume(); if (id.startsWith('sw:')) S.toggle(id.slice(3)); else if (id.startsWith('brk:')) S.toggleBrk(id.slice(4)); else if (HOLD[id]) { S.hold[HOLD[id]] = 1; S.emit('click'); } else if (TAP[id]) { TAP[id](); env.press[id] = .16; } }
+function release(id) { if (S && HOLD[id]) S.hold[HOLD[id]] = 0; }
+function stepL(id, d) { if (!running || paused) return; if (id === 'thr') S.setThr(S.sel === -1 ? clamp(S.thr + d * .5, 0, 8) : S.thr + d < 0 ? 0 : S.thr + d); else if (id === 'rev') S.setRev(S.rev + d); else if (id === 'sel') S.setSel(S.sel + d); }
+/* ---------- Puntero: mirar, pulsar y arrastrar ---------- */
+const ray = new T.Raycaster(), m2 = new T.Vector2(), ptr = new Map(); let hov = null, pinch = 0;
+function pickAt(x, y) { const r = cv.getBoundingClientRect(); m2.set((x - r.left) / r.width * 2 - 1, 1 - (y - r.top) / r.height * 2); ray.setFromCamera(m2, cc); const h = ray.intersectObjects(cam.p.z > 1 && maq ? maq.pickables : cab.pickables, false); return h.length && h[0].distance < 2.4 ? h[0].object.userData.ctl : null; }
+const tip = $('tip'); function showTip(id, x, y) { if (!id) { tip.hidden = true; return; } tip.textContent = label(id); tip.hidden = false; const w = tip.offsetWidth; tip.style.left = clamp(x - w / 2, 8, innerWidth - w - 8) + 'px'; tip.style.top = Math.max(64, y - 52) + 'px'; }
+cv.addEventListener('pointerdown', e => { if (!running || auto) return; cv.setPointerCapture(e.pointerId); const id = pickAt(e.clientX, e.clientY); const p = { id, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, acc: 0, mv: 0 }; ptr.set(e.pointerId, p); if (id) { if (HOLD[id]) press(id); showTip(id, e.clientX, e.clientY); } if (ptr.size === 2) pinch = 0; });
+cv.addEventListener('pointermove', e => {
+  const p = ptr.get(e.pointerId); if (!p) { if (running && !auto && e.pointerType === 'mouse') { hov = pickAt(e.clientX, e.clientY); cv.style.cursor = hov ? 'pointer' : 'grab'; showTip(hov, e.clientX, e.clientY); } return; }
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; p.mv += Math.abs(dx) + Math.abs(dy);
+  if (p.id === 'thr' || p.id === 'rev' || p.id === 'sel') { p.acc += (p.id === 'thr' ? -1 : p.id === 'sel' ? 1 : 1) * dx + (p.id === 'thr' ? dy : -dy) * .8; const st = 24; while (Math.abs(p.acc) > st) { const d = Math.sign(p.acc); p.acc -= d * st; stepL(p.id, d); } showTip(p.id, e.clientX, e.clientY); return; }
+  if (p.id === 'freno' || p.id === 'directo') { const d = e.clientY - p.y0, f = d > 14, a = d < -14; if (p.id === 'freno') { S.hold.frenar = f; S.hold.aflojar = a; } else { S.hold.dirAp = f; S.hold.dirAf = a; } return; }
+  if (p.id && HOLD[p.id]) return;
+  if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) cam.tf = clamp(cam.tf * pinch / d, 12, 82); pinch = d; return; }
+  if (p.mv > 6 || !p.id) { const k = cam.f / 64 * .0036; cam.ty += dx * k; cam.tx = clamp(cam.tx + dy * k, -1.45, 1); if (p.mv > 8) showTip(null); }
+});
+let tapT = 0, tapX = 0, tapY = 0;
+function dbl(x, y) { const n = performance.now(), hit2 = n - tapT < 330 && Math.hypot(x - tapX, y - tapY) < 30; tapT = hit2 ? 0 : n; tapX = x; tapY = y; if (!hit2) return; const f0 = VW(cam.v).f; if (cam.tf < f0 * .75) { view(cam.v); return; } pickAt(x, y); const d = ray.ray.direction; let yw = Math.atan2(-d.x, -d.z); while (yw - cam.y > PI) yw -= 2 * PI; while (cam.y - yw > PI) yw += 2 * PI; cam.ty = yw; cam.tx = Math.asin(clamp(d.y, -1, 1)); cam.tf = f0 * .42; }
+const up = e => { const p = ptr.get(e.pointerId); if (!p) return; ptr.delete(e.pointerId); if (!p.id && p.mv < 12) dbl(e.clientX, e.clientY); if (p.id) { release(p.id); if (p.id === 'freno') S.hold.frenar = S.hold.aflojar = 0; if (p.id === 'directo') S.hold.dirAp = S.hold.dirAf = 0; if (p.mv < 9 && !HOLD[p.id]) { if (/^(thr|rev|sel)$/.test(p.id)) { const r = cv.getBoundingClientRect(), o = { thr: cab.P.hThr, rev: cab.P.hRev, sel: cab.P.hSel }[p.id]; o.children[1].getWorldPosition(tv); tv.project(cc); const right = e.clientX > r.left + (tv.x + 1) / 2 * r.width; stepL(p.id, p.id === 'thr' ? (right ? -1 : 1) : (right ? 1 : -1)); } else press(p.id); showTip(p.id, e.clientX, e.clientY); } if (e.pointerType !== 'mouse') setTimeout(() => showTip(null), 1300); } };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('pointerleave', () => { if (!ptr.size) showTip(null); });
+cv.addEventListener('wheel', e => { e.preventDefault(); if (!running || auto) return; const id = pickAt(e.clientX, e.clientY), d = e.deltaY < 0 ? 1 : -1; if (/^(thr|rev|sel)$/.test(id)) { stepL(id, d); showTip(id, e.clientX, e.clientY); } else cam.tf = clamp(cam.tf - d * 3, 12, 82); }, { passive: false });
+/* ---------- Teclado ---------- */
+const KD = { KeyW: () => stepL('thr', 1), KeyS: () => stepL('thr', -1), KeyR: () => stepL('rev', 1), KeyF: () => stepL('rev', -1), KeyT: () => stepL('sel', 1), KeyG: () => stepL('sel', -1), Space: dead, KeyQ: () => press('asfaack'), Backspace: () => press('urg'), KeyL: () => press('faros'), KeyM: () => { S.wiper ^= 1; click(); }, KeyP: () => pause(), Digit1: () => view('conducir'), Digit2: () => view('pupitre'), Digit3: () => view('combinador'), Digit4: () => view('freno'), Digit5: () => view('asfa'), Digit6: () => view('armario'), Digit7: () => view('puerta'), Digit8: () => view('ayudante'), Digit9: () => view('pasillo'), Digit0: () => view('motor') };
+const KH = { KeyX: 'frenar', KeyZ: 'aflojar', KeyV: 'dirAp', KeyC: 'dirAf', KeyB: 'bocina' };
+addEventListener('keydown', e => { if (!running || e.ctrlKey || e.metaKey || e.altKey) return; if (paused && e.code !== 'KeyP') return; if (auto && e.code !== 'KeyP') { if (e.code === 'Escape') autoEnd(true); return; } if (KH[e.code]) { S.hold[KH[e.code]] = 1; e.preventDefault(); return; } if (KD[e.code]) { e.preventDefault(); if (!e.repeat || e.code === 'KeyW' || e.code === 'KeyS') KD[e.code](); } });
+addEventListener('keyup', e => { if (S && KH[e.code]) S.hold[KH[e.code]] = 0; });
+addEventListener('blur', () => { if (S && !auto) S.hold = {}; });
+document.querySelectorAll('[data-hold]').forEach(b => { const k = b.dataset.hold, on = e => { e.preventDefault(); if (running && !paused) { S.hold[k] = 1; b.classList.add('on'); } }, off = () => { if (S) S.hold[k] = 0; b.classList.remove('on'); }; b.addEventListener('pointerdown', on); for (const t of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(t, off); b.addEventListener('keydown', e => { if (e.key === 'Enter') on(e); }); b.addEventListener('keyup', off); b.addEventListener('contextmenu', e => e.preventDefault()); });
+const ACT = { thrU: () => stepL('thr', 1), thrD: () => stepL('thr', -1), hm: dead, ack: () => press('asfaack'), revU: () => stepL('rev', 1), revD: () => stepL('rev', -1), selU: () => stepL('sel', 1), selD: () => stepL('sel', -1) };
+document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => running && !paused && ACT[b.dataset.act]()));
+document.querySelectorAll('#views button').forEach(b => b.addEventListener('click', () => view(b.dataset.v)));
+/* ---------- Avisos y guía ---------- */
+let msgT = 0; function msg(t, bad) { const m = $('msg'); m.textContent = t; m.classList.toggle('bad', !!bad); m.hidden = false; msgT = 5.5 + t.length * .03; }
+const GUIDE = [
+  ['Cierra el seccionador de batería.', s => s.bat, 'armario', 'cold'], ['Pon en ON los nueve disyuntores de la zona negra.', s => Object.values(s.brk).every(x => x), 'armario', 'cold'],
+  ['En el pupitre, conecta B. COMBUSTIBLE Y CONTROL (hacia abajo).', s => s.sw.bomba, 'pupitre'], ['En el motor, mantén CEBADO hasta que el cristal de retorno quede sin burbujas (unos 6 s).', s => s.primed >= 1 || s.eng === 'run', 'mando', 'cold'], ['Mantén ARRANQUE MOTOR hasta que el diésel prenda (15 s como máximo).', s => s.eng === 'run', 'mando', 'cold'],
+  ['Pasa el interruptor de aislamiento a MARCHA.', s => s.aisl === 1, 'armario'], ['Conmutador de control de freno en SERVICIO (S).', s => s.conm === 1, 'freno', 'cold'], ['Conecta CAMPO GEN. y MARCHA MOTOR.', s => s.sw.campo && s.sw.marcha, 'pupitre'],
+  ['Inversor en ADELANTE.', s => s.rev === 1, 'combinador', 0, 'R'], ['Selectora en 1.', s => s.sel === 1, 'combinador', 0, 'T'], ['Afloja el freno automático hasta 5 kg/cm² en la tubería.', s => s.tfa > 4.85, 'freno', 0, 'mantén Z'], ['Afloja el freno directo: cilindro a cero.', s => s.dir < .1 && s.bc < .3, 'freno', 0, 'mantén C'],
+  ['Acelerador al punto 1 y sube muesca a muesca mirando el amperímetro.', s => s.vk > 3, 'conducir', 0, 'W']];
+let gi = -1, gOff = false; function guide() { if (gOff) return; let i = GUIDE.findIndex(g => !(g[3] === 'cold' && !S.o.cold) && !g[1](S)); if (S.vk > 3) { gOff = true; $('guide').hidden = true; msg('En marcha. Pisa el hombre muerto (Espacio) antes de cada 30 s y reconoce el ASFA (Q) en 3 s.'); return; } if (i !== gi) { gi = i; if (i < 0) return; const L = GUIDE.filter(g => !(g[3] === 'cold' && !S.o.cold)); $('gt').textContent = GUIDE[i][0] + (GUIDE[i][4] && !touch ? ' Tecla: ' + GUIDE[i][4] + '.' : ''); $('gn').textContent = (L.indexOf(GUIDE[i]) + 1) + ' de ' + L.length; $('gv').dataset.v = GUIDE[i][2]; } }
+$('gv').onclick = () => view($('gv').dataset.v); $('gx').onclick = () => { gOff = true; $('guide').hidden = true; };
+/* ---------- Inicio y pausa ---------- */
+const opt = n => document.querySelector(`input[name=${n}]:checked`).value;
+$('go').onclick = async () => {
+  const b = $('go'); b.disabled = true; mode = opt('cielo'); const t = opt('tren'), tr = { sola: [0, 0], medio: [420, 7], pesado: [800, 12] }[t];
+  S = new Sim({ tons: tr[0], wagons: tr[1], cold: opt('arr') !== 'listo', rain: mode === 'lluvia', deadman: $('ohm').checked, faults: $('ofa').checked }); $('bar').hidden = false;
+  if (mode === 'noche') { S.faros = 1; } const p = x => { $('bar').firstElementChild.style.width = x * 100 + '%'; };
+  if (!audio.ok) { b.textContent = 'Preparando el sonido'; try { await audio.start(p); } catch (e) { console.warn(e); } } if (audio.ok) { const rq = opt('son') === 'real'; if (rq && !audio.rec) b.textContent = 'Cargando las grabaciones'; await audio.choose(rq, p); if (rq && !audio.real) setTimeout(() => S.msg('No se han podido cargar las grabaciones: suena el motor sintetizado.', 1), 1500); } b.textContent = 'Preparando la cabina'; try { await Promise.race([Promise.all(['600 20px "Archivo Narrow"', '700 20px "Archivo Narrow"', '800 20px Archivo'].map(f => document.fonts.load(f))), new Promise(f => setTimeout(f, 2500))]); } catch (e) { } await new Promise(f => setTimeout(f, 30));
+  init(); const onEng = opt('arr') === 'motor'; auto = walk = null; document.body.classList.remove('auto'); env.paso = env.paso2 = env.crem = 0; cam.bob = null; cam.p.set(...V.conducir.p); if (onEng) needMaq(); setMode(); W.boot = true; frame0(); W.boot = false; probe(); frame0(); CAB.drawSheet(cab, LINE);
+  gi = -1; gOff = false; $('guide').hidden = false; $('menu').hidden = true; document.body.classList.add('run'); b.disabled = false; b.textContent = 'Subir a la cabina'; $('bar').hidden = true; running = true; paused = false; view('conducir'); if (onEng) autoStart(); else if (S.o.cold) view('armario'); last = performance.now(); if (!loopOn) { loopOn = true; requestAnimationFrame(loop); } window.__s = S; if (!onEng) msg(touch ? 'Doble toque sobre un panel para acercarlo; otro doble toque para volver.' : 'Doble clic sobre un panel para acercarlo; otro doble clic para volver.');
+};
+function pause(f) { if (!running) return; paused = f === undefined ? !paused : f; $('pause').hidden = !paused; if (audio.c) paused ? audio.c.suspend() : audio.c.resume(); last = performance.now(); }
+$('bp').onclick = () => pause(); $('res').onclick = () => pause(false); $('again').onclick = () => { pause(false); running = false; document.body.classList.remove('run'); $('menu').hidden = false; $('done').hidden = true; if (audio.ok) audio.out.gain.value = 0; };
+$('vol').oninput = e => { audio.vol = +e.target.value; }; $('dx').onclick = () => { $('done').hidden = true; };
+document.addEventListener('visibilitychange', () => { if (document.hidden && running) pause(true); });
+/* ---------- Render ---------- */
+const low = touch || (navigator.hardwareConcurrency || 8) < 5;
+let post = null, hq = true;
+function init() {
+  if (!R) { R = new T.WebGLRenderer({ canvas: cv, antialias: !hq, powerPreference: 'high-performance' }); R.useLegacyLights = true; R.outputColorSpace = T.SRGBColorSpace; R.toneMapping = T.ACESFilmicToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.shadowMap.autoUpdate = false; R.autoClear = false; }
+  hq = opt('cal') === 'alta' && R.capabilities.isWebGL2 && !!(R.extensions.get('EXT_color_buffer_float') || R.extensions.get('EXT_color_buffer_half_float')); R.toneMapping = hq ? T.NoToneMapping : T.ACESFilmicToneMapping; if (hq && !post) post = new Post319(R, low); if (!hq) post = null; if (post) post.fx = fx;
+  if (!cab) cab = CAB.build(R, { low: low || !hq, paint: 'verde' }); if (!W) W = WORLD.build(R, low); resize();
+}
+/* Sonda: se captura el exterior y luego la cabina iluminada por él; así rebotan el azul, la madera y la luz de las lunas */
+let probeW, probeC, camW, camC, pm;
+function probe() {
+  const o = { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }; if (!probeW) { probeW = new T.WebGLCubeRenderTarget(256, o); probeC = new T.WebGLCubeRenderTarget(256, o); camW = new T.CubeCamera(1, 5000, probeW); camC = new T.CubeCamera(.03, 30, probeC); pm = new T.PMREMGenerator(R); }
+  const tm = R.toneMapping, ac = R.autoClear, P = cab.P, h0 = P.hemi.intensity; R.toneMapping = T.NoToneMapping; R.autoClear = true;
+  camW.position.copy(wc.position); camW.quaternion.copy(wq); camW.updateMatrixWorld(true); W.sky.position.copy(wc.position); W.rain.visible = false; camW.update(R, W.scene); W.rain.visible = env.rain;
+  camC.position.set(.35, 1.32, -.62); camC.updateMatrixWorld(true); cab.scene.background = probeW.texture; cab.scene.backgroundIntensity = env.night > .5 ? 1 : 1.9; cab.scene.environment = null; P.hemi.intensity = h0 * 2.4; const hid = P.rain.map(r => r.m.visible); P.rain.forEach(r => r.m.visible = false);
+  for (let i = 0; i < 3; i++) { R.shadowMap.needsUpdate = true; camC.update(R, cab.scene); const t = pm.fromCubemap(probeC.texture); const old = cab.env; cab.env = t; cab.scene.environment = t.texture; if (old) old.dispose(); P.hemi.intensity = 0; }
+  P.hemi.intensity = h0 * .12; P.rain.forEach((r, i) => r.m.visible = hid[i]); cab.scene.background = null; R.toneMapping = tm; R.autoClear = ac; R.setRenderTarget(null);
+}
+const wq = new T.Quaternion();
+/* Resolución: de cerca manda la nitidez; si falta fluidez se quitan antes los efectos que los píxeles */
+const dpr = devicePixelRatio || 1, RMAX = Math.min(dpr, low ? 2 : 2), RMIN = Math.min(dpr, low ? 1.35 : 1), RNEAR = Math.min(dpr, low ? 2.25 : 2.5), NEAR = /^(pupitre|combinador|freno|asfa|armario)$/;
+let ratio = RMAX, fx = 2, applied = 0;
+const wantRatio = () => Math.max(ratio, NEAR.test(cam.v) || cam.tf < 34 ? RNEAR : 0);
+function resize() { if (!R) return; const w = innerWidth, h = innerHeight, ratio = applied = wantRatio(); R.setPixelRatio(ratio); R.setSize(w, h, false); if (post) post.size(w * ratio | 0, h * ratio | 0); wc.aspect = cc.aspect = w / h; }
+addEventListener('resize', () => { resize(); if (R && running && !auto && !walk) view(cam.v); });
+let expo = 1;
+function setMode() { W.setEnv(mode); env.night = W.night; env.rain = mode === 'lluvia'; for (const r of cab.P.rain) { r.m.visible = env.rain; r.c.getContext('2d').clearRect(0, 0, 512, 384); } const P = cab.P, n = mode === 'noche', l = mode === 'lluvia', e = mode === 'tarde'; P.hemi.intensity = n ? .05 : l ? .55 : e ? .42 : .6; P.sun.intensity = n ? .05 : l ? .1 : e ? 3.4 : 4.2; P.sun.color.set(e ? 0xffa860 : 0xfff0d8); P.fill.intensity = n ? .01 : .12; const ei = n ? 1.3 : l ? 2.9 : e ? 2.6 : 2.5; cab.scene.traverse(o => { if (o.isMesh && o.material && 'envMapIntensity' in o.material) o.material.envMapIntensity = ei; }); P.gl.envMapIntensity = n ? .8 : .85; P.gm.envMapIntensity = n ? .8 : 1.3; for (const g of P.glass) g.material.opacity = n ? .05 : l ? .4 : .6; expo = n ? 1.15 : l ? 1.05 : 1; R.toneMappingExposure = expo * .8; R.shadowMap.needsUpdate = true; }
+const tv = new T.Vector3(), eu = new T.Euler(0, 0, 0, 'YXZ'), q0 = {}, q1 = {}; let shT = 0, shHot = 1; const sunP = new T.Vector3();
+function frame0() { render(0); render(0); }
+function render(dt) {
+  walkTick(dt);
+  const v = S.vk, t = S.t, k = Math.min(1, dt * 6), am = reduce ? .15 : 1; cam.p.lerp(cam.tp, k); cam.y += (cam.ty - cam.y) * k * 1.3; cam.x += (cam.tx - cam.x) * k * 1.3; cam.f += (cam.tf - cam.f) * k;
+  const port = innerHeight > innerWidth ? 1.22 : 1, fov = Math.min(95, cam.f * port); wc.fov = cc.fov = fov; wc.updateProjectionMatrix(); cc.updateProjectionMatrix();
+  const sw = am * Math.min(1, v / 90), n1 = Math.sin(t * 5.1) * .6 + Math.sin(t * 8.7 + 1) * .4, n2 = Math.sin(t * 6.3 + 2) * .6 + Math.sin(t * 11.1) * .4, er = am * (S.eng === 'run' ? .00035 + .0004 * S.nEff / 8 : S.eng === 'crank' ? .0015 : 0) * Math.sin(t * 47);
+  cc.position.copy(cam.p); cc.position.y += n1 * .0035 * sw + er + (cam.bob ? cam.bob.y : 0); cc.position.x += n2 * .003 * sw; cc.position.z += clamp(S.a * am, -1, 1) * .02; cc.rotation.set(cam.x, cam.y, n2 * .0012 * sw + (cam.bob ? cam.bob.r : 0), 'YXZ');
+  WORLD.at(S.s, 0, q0); WORLD.at(S.s + 9, 0, q1); const h = Math.atan2(q1.x - q0.x, -(q1.z - q0.z)), pitch = LINE.gradeAt(S.s) / 1000, cur = LINE.curvAt(S.s);
+  eu.set(pitch + n1 * .0012 * sw, -h + n2 * .0012 * sw, -clamp(cur * v * v * .004, -.05, .05) + n2 * .002 * sw, 'YXZ'); const Q = wq.setFromEuler(eu); wc.position.copy(cc.position); wc.position.y += 1.62; wc.position.applyQuaternion(Q); wc.position.x += q0.x; wc.position.y += q0.y; wc.position.z += q0.z; wc.quaternion.copy(Q).multiply(cc.quaternion); wc.updateMatrixWorld(); cc.updateMatrixWorld();
+  tv.copy(W.sd).applyQuaternion(Q.clone().invert()); cab.P.sun.position.copy(cab.P.sun.target.position).addScaledVector(tv, 6); const tun = 1; if ((shT -= dt) <= 0 && (tv.dot(sunP) < .99998 || shHot > 0)) { R.shadowMap.needsUpdate = true; shT = .1; sunP.copy(tv); } shHot -= dt;
+  W.update(S, wc, dt); CAB.update(cab, S, Math.max(dt, .0001), env); { const nu = R.shadowMap.needsUpdate; R.shadowMap.needsUpdate = false; mirrors(Q); R.shadowMap.needsUpdate = nu; }
+  const sm = R.shadowMap.needsUpdate; R.shadowMap.needsUpdate = false; if (post) post.begin(); else R.setRenderTarget(null); R.clear(); const inM = cam.p.z > 1 && cab.P.paso.rotation.y > -.02, seeM = maq && (cam.p.z > .8 || cab.P.paso.rotation.y < -.01); if (!inM) R.render(W.scene, wc); R.clearDepth(); if (seeM) { cc.updateMatrixWorld(); MAQ.update(maq, S, Math.max(dt, .0001), env, cc); R.shadowMap.needsUpdate = true; R.render(maq.scene, cc); } R.shadowMap.needsUpdate = sm; if (!inM) R.render(cab.scene, cc); if (post) post.end(cc, expo, env.night > .5 ? .55 : .32);
+}
+/* ---------- Retrovisor: se dibuja la vía desde el ojo reflejado en el plano del espejo, con una luna algo convexa ---------- */
+const MR = [], mC = new T.Vector3(), mA = new T.Vector3(), mU = new T.Vector3(), mN = new T.Vector3(), mE = new T.Vector3(), mM = new T.Matrix4(), mK = new T.Matrix4(); let mF = 0;
+function mirrors(Q) {
+  if (cam.p.z > .8) return; const P = cab.P, every = low ? 3 : 2; mF++;
+  P.mirP.forEach((o, i) => {
+    let r = MR[i]; if (!r) { r = MR[i] = { t: new T.WebGLRenderTarget(low ? 224 : 320, low ? 448 : 640, { type: T.HalfFloatType, samples: 4 }), c: new T.PerspectiveCamera() }; r.c.layers.enable(1); r.c.matrixAutoUpdate = false; r.c.matrixWorldAutoUpdate = false; o.material.map = r.t.texture; o.material.needsUpdate = true; }
+    o.updateWorldMatrix(true, false); o.matrixWorld.extractBasis(mA, mU, mN); mC.setFromMatrixPosition(o.matrixWorld); tv.copy(mC).project(cc); if (tv.z > 1 || Math.abs(tv.x) > 1.25 || Math.abs(tv.y) > 1.5) { r.on = 0; return; } if (r.on && (mF + i) % every) return;
+    mE.copy(cc.position).sub(mC); const D = mE.dot(mN); if (D < .05) return; r.on = 1; mE.addScaledVector(mN, -2 * D); const x = mE.dot(mA), y = -mE.dot(mU), k = 1.9, w = .085 * k, h = .171 * k, c = r.c; mE.add(mC);
+    mA.negate(); mM.makeBasis(mA, mU, mN.clone().negate()); mM.setPosition(mE.x, mE.y + 1.62, mE.z); mK.compose(tv.set(q0.x, q0.y, q0.z), Q, cam1); c.matrixWorld.multiplyMatrices(mK, mM); c.matrixWorldInverse.copy(c.matrixWorld).invert();
+    c.projectionMatrix.makePerspective(x - w, x + w, y + h, y - h, D, 5200); c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    const rn = W.rain.visible; W.rain.visible = false; W.placeTrain(S, Q, q0); W.behind(S.s, 1); R.setRenderTarget(r.t); R.clear(); R.render(W.scene, c); W.behind(S.s, 0); W.rain.visible = rn; R.setRenderTarget(null);
+  });
+}
+const cam1 = new T.Vector3(1, 1, 1);
+let last = 0, loopOn = false, hudT = 0, slow = 0, fr = 0;
+function loop(now) {
+  requestAnimationFrame(loop); if (!running || paused) return; const dt = clamp((now - last) / 1000, 0, .1); last = now; let r = dt; while (r > 0) { const h = Math.min(.02, r); S.step(h); r -= h; }
+  if (S.ev.length || ptr.size) shHot = 1.2;
+  autoTick(dt); for (const [k, d] of S.ev) { if (k === 'msg') { if (!auto) msg(d.t, d.bad); } else if (k === 'done') arrive(); else audio.event(k, S); } S.ev.length = 0;
+  env.pedalUp = Math.max(0, env.pedalUp - dt); for (const k in env.press) env.press[k] -= dt; { const z = cam.p.z, inR = clamp((z - .9) / .5, 0, 1); audio.room = Math.max(inR * (.35 + .65 * clamp((z - 3.4) / 3, 0, 1)), env.paso * .25); audio.win = Math.min(1.3, env.win + env.door + audio.room * 1.2); } audio.update(S, dt, LINE); render(dt); guide();
+  if (msgT > 0 && (msgT -= dt) <= 0) $('msg').hidden = true;
+  /* Si el equipo no llega, baja la resolución */
+  fr++; slow += dt; if (slow > 2.5) { const fps = fr / slow, near = applied > ratio + .01; if (fps < (near ? 13 : 25)) { if (fx > 0) { fx--; if (post) post.fx = fx; } else if (!near && ratio > RMIN) ratio = Math.max(RMIN, ratio * .87); } fr = 0; slow = 0; }
+  if (Math.abs(wantRatio() - applied) > .01) { resize(); fr = 0; slow = 0; }
+  if ((hudT -= dt) <= 0) { hudT = .15; hud(); }
+}
+function hud() { const g = S.nextSignal(), L = LINE.limitAt(S.s); $('hv').textContent = Math.round(S.vk); $('hl').textContent = L; $('hud').classList.toggle('over', S.vk > L + 3); $('hs').textContent = g ? g.name : 'Fin de línea'; $('hd').textContent = g ? (g.d > 1000 ? (g.d / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(g.d / 10) * 10 + ' m') : ''; $('hs').dataset.a = g ? g.a : ''; $('hk').textContent = (S.s / 1000).toFixed(1).replace('.', ','); $('tt').textContent = S.thr === 0 ? 'V' : S.thr; $('tr').textContent = ['ATR', 'N', 'ADE'][S.rev + 1]; $('tse').textContent = ['B', 'OFF', '1'][S.sel + 1]; $('tf').textContent = S.tfa.toFixed(1).replace('.', ','); $('tc').textContent = S.bc.toFixed(1).replace('.', ','); const hm = $('bhm'), left = S.dm.st ? 0 : 30 - S.dm.t; hm.style.setProperty('--p', S.o.deadman && S.vk > 2 ? left / 30 : 1); hm.classList.toggle('warn', S.dm.st === 1 || left < 5); $('back').classList.toggle('warn', S.asfa.ack > 0 || (S.asfa.trip && !S.asfa.al)); }
+function arrive() { const e = S.done.err, m = Math.abs(e).toFixed(0); $('dt').textContent = Math.abs(e) < 15 ? 'Parada clavada en Las Heras' : 'Parado en Las Heras'; $('dd').textContent = `Te has detenido ${m} m ${e < 0 ? 'antes' : 'después'} del punto de parada, en ${Math.floor(S.t / 60)} min ${Math.round(S.t % 60)} s. Velocidad máxima ${Math.round(S.stats.max)} km/h, ${Math.round(S.stats.over)} s por encima del límite y ${S.stats.emer} frenados de urgencia.`; $('done').hidden = false; }
+self.__dbg = { view, cam, get auto() { return auto; }, get maq() { return maq; }, get walk() { return walk; }, render, autoEnd, stop() { walk = null; }, audio, get cab() { return cab; }, get S() { return S; }, msg, env };
+})();

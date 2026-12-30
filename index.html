@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Simulador 319.200</title>
+<meta name="description" content="Simulador de conducción en 3D de la locomotora diésel-eléctrica Renfe 319.200 (MACOSA J16CW/AC, la retales), visto desde la cabina. Se arranca el motor, también desde la sala de máquinas, se manejan combinador, frenos y pupitre y se conduce por una línea ficticia con señales y ASFA. Cabina verde detallada, relojes y pilotos que funcionan y sonido real de motor EMD 567. Simulador ferroviario, train simulator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="lib/fuentes.css">
+<style>
+:root{color-scheme:dark;--y:#f4c20d;--b:#16628f;--ink:#f6f4ec;--d:#10202b}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}body{margin:0;background:var(--d);color:var(--ink);font:16px/1.5 Archivo,Arial,sans-serif;overflow:hidden;color-scheme:dark}
+button{font:600 15px/1.1 Archivo,Arial,sans-serif;color:inherit;border:0;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#cv{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;opacity:0}.run #cv{opacity:1}
+</style></head><body>
+<canvas id="cv" aria-label="Cabina de la locomotora 319.200"></canvas>
+<style>
+#menu{--az:#0a5f9e;--tx:#13212b;--sf:#eef1f2;--ln:#c3cdd3;position:fixed;inset:0;overflow:auto;background:var(--sf);color:var(--tx);z-index:5;color-scheme:light;overscroll-behavior:contain}
+#cab{position:relative;height:min(64vh,45vw);min-height:380px;background:#5f8fc4;overflow:hidden}
+#cab img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 88%}#cab img.in{animation:ap .5s ease-out}@keyframes ap{from{opacity:0}}
+#cab::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,#0b1f33b8,#0b1f3366 30%,transparent 46%)}
+#cab .t{position:relative;z-index:1;max-width:1240px;margin:auto;padding:clamp(22px,4vw,52px) clamp(18px,3vw,40px);color:#fff}
+#menu h1{font:800 clamp(44px,5.6vw,104px)/.9 Archivo,Arial;margin:0;letter-spacing:-.035em}#menu h1 span{display:block}#cab .s{margin:14px 0 0;max-width:22ch;font:500 clamp(16px,1.5vw,20px)/1.4 Archivo,Arial}
+#menu .op label{padding:8px 10px}form{max-width:1240px;margin:auto;padding:26px clamp(18px,3vw,40px) 0;display:grid;gap:22px 34px;grid-template-columns:1.1fr 1fr 1.1fr}
+fieldset{border:0;margin:0;padding:0}legend{font:800 17px/1.3 Archivo,Arial;padding:0;margin-bottom:9px}
+.op{display:grid;gap:3px;grid-template-columns:repeat(var(--n,1),1fr)}
+#menu label{position:relative;display:flex;flex-direction:column;justify-content:center;min-height:56px;padding:8px 12px;background:#fff;border:1px solid var(--ln);cursor:pointer;font:600 16px/1.2 Archivo,Arial}
+#menu label small{font:500 14px/1.25 Archivo,Arial;color:#4b5b66}#menu label:hover{border-color:var(--az)}
+#menu input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#menu label:has(:checked){background:var(--az);border-color:var(--az);color:#fff}#menu label:has(:checked) small{color:#e2eef7}
+#menu label:has(:focus-visible){outline:3px solid var(--tx);outline-offset:2px;z-index:1}#menu .sw{flex-direction:row;align-items:center;justify-content:space-between;gap:12px}
+#menu .sw i{flex:none;width:44px;height:24px;border-radius:12px;background:#7d8b95;position:relative;transition:background .15s}#menu .sw i::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .15s}
+#menu .sw:has(:checked){background:#fff;border-color:var(--ln);color:var(--tx)}#menu .sw:has(:checked) i{background:var(--az)}#menu .sw:has(:checked) i::after{transform:translateX(20px)}
+.sal{grid-column:1/-1;position:sticky;bottom:0;z-index:2;background:var(--sf);padding:12px 0 max(12px,env(safe-area-inset-bottom))}
+#go{display:block;width:100%;background:#f6c000;color:var(--tx);font:800 20px/1.1 Archivo,Arial;min-height:60px}#go:hover{background:#ffd02b}#go:active{background:#dfae00}#go:disabled{background:#d3dade;cursor:progress}#menu :focus-visible{outline-color:var(--tx)}
+#bar{height:6px;background:#c3cdd3}#bar i{display:block;height:100%;width:0;background:var(--az)}
+.mas{max-width:1240px;margin:auto;padding:0 clamp(18px,3vw,40px) 40px}form details{grid-column:1/-1}
+#menu details{border-top:1px solid var(--ln)}#menu summary{min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;font:700 17px/1.3 Archivo,Arial;list-style:none}#menu summary::-webkit-details-marker{display:none}
+#menu summary::after{content:"";width:10px;height:10px;border:solid var(--az);border-width:0 3px 3px 0;transform:translateY(-3px) rotate(45deg);margin-right:6px;flex:none}#menu details[open]>summary::after{transform:translateY(3px) rotate(225deg)}
+.aj{display:grid;gap:20px 34px;grid-template-columns:repeat(3,1fr);padding:4px 0 22px}
+.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:0 34px;padding-bottom:16px}.keys p{margin:0;display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #d8dfe3}.keys b{white-space:nowrap}
+.note{margin:0 0 14px;max-width:68ch}.aut{margin:0;padding:18px 0 0;border-top:1px solid var(--ln);font:500 15px/1.4 Archivo,Arial;color:#4b5b66}
+@media(max-width:820px){form{grid-template-columns:1fr;padding-top:16px;gap:16px}.aj{grid-template-columns:1fr}
+#cab{height:min(calc(100svh - 440px),118vw);min-height:356px}#cab img{object-position:50% 58%}#cab::after{background:linear-gradient(#0b1f33b0,#0b1f3340 34%,transparent 48%)}#cab .s{margin-top:8px;max-width:34ch}#menu h1 span{display:inline}#menu h1{font-size:clamp(40px,12.6vw,76px)}}
+@media(min-width:821px) and (max-width:1000px){form{grid-template-columns:1.1fr 1.15fr;}}
+@media(max-height:560px){#menu .sal{position:static}#cab{min-height:260px}}
+</style>
+<main id="menu">
+<header id="cab"><img id="foto" src="img/ancho-dia.webp" alt="Locomotora Renfe 319.200 en amarillo, gris azulado y azul, detenida en la vía"><div class="t"><h1><span>Renfe</span> <span>319.200</span></h1><p class="s">Conduce una 319.200 desde su cabina: 14&nbsp;km, de Valdeoca a Las Heras.</p></div></header>
+<form onsubmit="return false">
+<fieldset><legend>Tren</legend><div class="op" style="--n:3"><label><input type="radio" name="tren" id="t1" value="sola">Sola<small>110 t</small></label><label><input type="radio" name="tren" id="t2" value="medio" checked>7 vagones<small>420 t</small></label><label><input type="radio" name="tren" id="t3" value="pesado">12 vagones<small>800 t</small></label></div></fieldset>
+<fieldset><legend>Cielo</legend><div class="op" style="--n:4"><label><input type="radio" name="cielo" id="c1" value="dia" checked>Día</label><label><input type="radio" name="cielo" id="c2" value="tarde">Tarde</label><label><input type="radio" name="cielo" id="c3" value="lluvia">Lluvia</label><label><input type="radio" name="cielo" id="c4" value="noche">Noche</label></div></fieldset>
+<fieldset><legend>Arranque</legend><div class="op" style="--n:3"><label><input type="radio" name="arr" id="a1" value="listo">En marcha</label><label><input type="radio" name="arr" id="a2" value="frio">En frío<small>Manual</small></label><label><input type="radio" name="arr" id="a3" value="motor" checked>En el motor<small>Automático</small></label></div></fieldset>
+<div class="sal"><button id="go" type="button">Subir a la cabina</button><div id="bar" hidden><i></i></div></div>
+<details id="aj"><summary>Ajustes</summary><div class="aj">
+<fieldset><legend>Imagen</legend><div class="op" style="--n:2"><label><input type="radio" name="cal" id="q1" value="alta" checked>Alta</label><label><input type="radio" name="cal" id="q2" value="ligera">Ligera<small>Equipos lentos</small></label></div></fieldset>
+<fieldset><legend>Sonido</legend><div class="op" style="--n:2"><label><input type="radio" name="son" id="so1" value="real" checked>Grabado<small>Motor EMD 567 real</small></label><label><input type="radio" name="son" id="so2" value="sint">Sintetizado</label></div></fieldset>
+<fieldset><legend>Dificultad</legend><div class="op"><label class="sw"><input type="checkbox" id="ohm" checked>Hombre muerto<i></i></label><label class="sw"><input type="checkbox" id="ofa">Averías del relé de tierra<i></i></label></div></fieldset></div></details>
+</form>
+<div class="mas">
+<details><summary>Cómo se maneja</summary><p class="note">Todos los mandos de la cabina se pulsan o se arrastran. Arrastra el fondo para mirar y pellizca, o usa la rueda, para acercar. Con teclado:</p><div class="keys"><p>Acelerador <b>W / S</b></p><p>Inversor <b>R / F</b></p><p>Selectora <b>T / G</b></p><p>Freno automático: frenar, aflojar <b>X / Z</b></p><p>Freno directo: frenar, aflojar <b>V / C</b></p><p>Hombre muerto <b>Espacio</b></p><p>Reconocer ASFA <b>Q</b></p><p>Bocina <b>B</b></p><p>Urgencia <b>Retroceso</b></p><p>Limpiaparabrisas, faros <b>M / L</b></p><p>Vistas <b>1 a 8</b></p><p>Pasillo, motor <b>9 / 0</b></p><p>Pausa <b>P</b></p></div></details>
+<details><summary>Sobre este simulador</summary><p class="note">Proyecto no oficial y sin ánimo de lucro, con línea ficticia. No sirve para formar maquinistas. La locomotora de esta portada es un modelo 3D propio, hecho a escala con las medidas del manual y fotografías.</p>
+<p class="note">Grabaciones: motor EMD 567 de Erick Cantu / North American V-Scale, del paquete «EMD 16cyl 567 Series Sound Pack» de CentralJerseyRailfan, con LP, NJT 6050 y Nyx/BeastWarsEnjoyer; rodadura de Smokebox. La bomba de cebado y los motores de arranque son síntesis propia, ajustada a las frecuencias y tiempos de un arranque real. Uso gratuito citando a los autores; prohibido lucrarse con ellas.</p></details>
+<p class="aut">Creado por A. Navas utilizando Claude Opus 5.6</p>
+</div></main>
+<script>{const ft=document.getElementById('foto'),mq=matchMedia('(max-width:820px)');let last='';const pon=()=>{const c=document.querySelector('input[name=cielo]:checked').value,u=`img/${mq.matches?'alto':'ancho'}-${c}.webp`;if(u===last)return;last=u;const i=new Image();i.onload=()=>{if(last!==u)return;const v=ft.cloneNode();v.removeAttribute('id');v.alt='';v.className='';ft.before(v);ft.src=u;ft.classList.remove('in');void ft.offsetWidth;ft.classList.add('in');setTimeout(()=>v.remove(),600)};i.src=u};if(mq.matches){last='img/alto-dia.webp';ft.src=last}else last='img/ancho-dia.webp';pon();mq.onchange=pon;document.querySelectorAll('input[name=cielo]').forEach(e=>e.addEventListener('change',pon))}</script>
+<style>
+#ui{display:none}.run #ui{display:block}.pn{background:#0d1a23e6;color:var(--ink)}
+#hud{position:fixed;top:0;left:0;right:0;display:flex;align-items:stretch;z-index:2;pointer-events:none}#hud>div{padding:6px 12px;display:flex;align-items:baseline;gap:6px;white-space:nowrap;background:#0d1a23d9;font:600 14px Archivo Narrow,Arial}#hud b{font:800 20px Archivo,Arial;font-variant-numeric:tabular-nums}#hud .g{flex:1;overflow:hidden}#hud.over .v{background:#c4261a}#hs::before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;background:#889;margin-right:6px}#hs[data-a=V]::before{background:#2be07a}#hs[data-a=A]::before{background:#ffb21a}#hs[data-a=R]::before{background:#ff3a28}
+#bp{pointer-events:auto;background:#0d1a23d9;min-width:64px;min-height:44px}
+#msg{margin:0 auto 10px;max-width:min(620px,calc(100vw - 24px));width:max-content;padding:10px 16px;background:#f4c20d;color:#10202b;font-weight:600;z-index:3;pointer-events:none}#msg.bad{background:#c4261a;color:#fff}
+#guide{position:fixed;top:112px;left:12px;width:min(300px,calc(100vw - 24px));padding:12px 14px;z-index:2}#guide p{margin:0 0 10px}#guide small{font-size:13px;opacity:.8}#guide div{display:flex;gap:8px}#guide button{background:#16628f;padding:0 14px;min-height:44px}#guide #gx{background:#ffffff1f}
+#tip{position:fixed;z-index:4;background:#fbfaf4;color:#10202b;padding:6px 11px;font:600 15px Archivo,Arial;pointer-events:none;max-width:calc(100vw - 16px)}
+#dock{position:fixed;left:0;right:0;bottom:0;z-index:2}#views{display:flex;overflow-x:auto;gap:1px;scrollbar-width:none}#views button{flex:1 0 auto;padding:0 12px;min-height:44px;background:#0d1a23d9;font-weight:500}#views button[aria-pressed=true]{background:#f4c20d;color:#10202b;font-weight:800}
+#pad{display:flex;gap:1px;background:#0d1a23}#pad .c{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:1px;text-align:center}#pad .c span{grid-column:1/-1;font:600 13px/1.5 Archivo Narrow,Arial;padding-top:3px;white-space:nowrap}#pad .c b{font-variant-numeric:tabular-nums}#pad button{min-height:50px;background:#1d3442;font-size:14px}#pad button:active,#pad .on{background:#2f7fae}#pad .one button{grid-column:1/-1}
+#bhm{background:linear-gradient(90deg,#1c7a45 calc(var(--p,1)*100%),#1d3442 0)!important}#pad .warn{background:#c4261a!important}
+.dlg{position:fixed;inset:0;display:grid;place-items:center;background:#0008;z-index:6;padding:16px}.dlg>div{background:#fbfaf4;color:#10202b;padding:24px;max-width:460px;width:100%}.dlg h2{margin:0 0 10px;font:800 28px/1.1 Archivo,Arial}.dlg button{background:#16628f;color:#fff;padding:0 18px;min-height:48px;margin:8px 8px 0 0}.dlg label{display:flex;align-items:center;gap:14px}.dlg input[type=range]{flex:1;accent-color:#16628f;height:44px}
+#cap{display:none;position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:3;width:min(660px,calc(100vw - 24px));align-items:center;gap:14px;padding:10px 10px 10px 18px}#cap p{margin:0;flex:1;font:600 17px/1.35 Archivo,Arial;min-height:46px;display:flex;align-items:center}#cs{background:#16628f;min-height:46px;padding:0 18px;flex:none}
+.auto #cap{display:flex}.auto #views,.auto #pad,.auto #guide,.auto #msg{display:none!important}
+@media(hover:hover) and (pointer:fine) and (min-width:721px){#pad{display:none}}
+@media(max-width:720px){#pad button{font:600 14px/1.05 Archivo Narrow,Arial;padding:0 2px}#pad{flex-wrap:wrap}#pad .c{flex:1 0 24%}#pad .hidem{display:none}#hud .pk{display:none}#hud>div{padding:6px 9px}#guide{top:104px}}
+@media(max-height:480px){#guide{top:54px;width:260px}#pad button{min-height:44px}#pad .c span{line-height:1.2}}
+</style>
+<div id="ui">
+<div id="hud"><div class="v"><b id="hv">0</b> km/h</div><div>límite <b id="hl">50</b></div><div class="g"><span id="hs">Vía libre</span> <span id="hd"></span></div><div class="pk">P.K. <b id="hk">0,3</b></div><button id="bp" type="button">Pausa</button></div>
+<div id="guide" class="pn" hidden><small id="gn"></small><p id="gt"></p><div><button id="gv" type="button">Ver el mando</button><button id="gx" type="button">Quitar guía</button></div></div>
+<div id="tip" hidden></div>
+<div id="dock"><div id="msg" role="status" hidden></div><div id="views" role="group" aria-label="Vistas"><button type="button" data-v="conducir">Conducir</button><button type="button" data-v="pupitre">Pupitre</button><button type="button" data-v="combinador">Combinador</button><button type="button" data-v="freno">Freno</button><button type="button" data-v="asfa">ASFA</button><button type="button" data-v="armario">Armario</button><button type="button" data-v="puerta">Puerta</button><button type="button" data-v="ayudante">Ayudante</button><button type="button" data-v="retrovisor">Retrovisor</button><button type="button" data-v="pasillo">Pasillo</button><button type="button" data-v="motor">Motor</button></div>
+<div id="pad"><div class="c"><span>Acelerador <b id="tt">V</b></span><button type="button" data-act="thrD" aria-label="Bajar acelerador">−</button><button type="button" data-act="thrU" aria-label="Subir acelerador">+</button></div>
+<div class="c"><span>Inversor <b id="tr">N</b></span><button type="button" data-act="revD">Atrás</button><button type="button" data-act="revU">Adel.</button></div>
+<div class="c"><span>Selectora <b id="tse">OFF</b></span><button type="button" data-act="selD" aria-label="Selectora hacia B">B</button><button type="button" data-act="selU" aria-label="Selectora hacia 1">1</button></div>
+<div class="c"><span>Tubería <b id="tf">0</b></span><button type="button" data-hold="aflojar">Aflojar</button><button type="button" data-hold="frenar">Frenar</button></div>
+<div class="c"><span>Cilindro <b id="tc">0</b></span><button type="button" data-hold="dirAf">Aflojar</button><button type="button" data-hold="dirAp">Directo</button></div>
+<div class="c"><span>Vigilancia y ASFA</span><button type="button" id="bhm" data-act="hm">Hombre muerto</button><button type="button" id="back" data-act="ack">Reconocer</button></div>
+<div class="c one"><span>Aviso</span><button type="button" data-hold="bocina">Bocina</button></div></div></div>
+<div id="cap" class="pn"><p id="ct" role="status"></p><button id="cs" type="button">Saltar</button></div>
+<div id="pause" class="dlg" hidden><div><h2>En pausa</h2><label>Volumen <input type="range" id="vol" min="0" max="1.4" step=".05" value=".8"></label><button id="res" type="button">Seguir</button><button id="again" type="button">Volver al inicio</button></div></div>
+<div id="done" class="dlg" hidden><div><h2 id="dt"></h2><p id="dd"></p><button id="dx" type="button">Seguir en cabina</button></div></div>
+</div>
+<script src="lib/three.min.js"></script>
+<script src="sim.js"></script><script src="audio.js"></script><script src="post.js"></script><script src="cab.js"></script><script src="maq.js"></script><script src="world.js"></script><script src="main.js"></script>
+</body></html>

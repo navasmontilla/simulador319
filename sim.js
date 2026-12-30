@@ -1,0 +1,233 @@
+/* Modelo de la locomotora 319.200 (J16CW/AC): datos y curvas del Manual del Maquinista, MACOSA, julio 1984.
+   Lo que el manual no da (tiempos de freno, resistencia al avance, adherencia) son estimaciones marcadas con [est]. */
+(function (root) {
+'use strict';
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const toward = (x, t, d) => x < t ? Math.min(t, x + d) : Math.max(t, x - d);
+const G = 9.81;
+
+/* ---------- Línea (inventada) ---------- */
+const LINE = {
+  length: 15200, start: 262, stopB: 13990,
+  curves: [[1500, 2300, 1100], [3100, 3800, -560], [5200, 6000, 1300], [7600, 8500, -900], [9900, 10700, 1000], [11600, 12200, -1200]],
+  grades: [[0, 900, 0], [900, 2600, 8], [2600, 4200, 13], [4200, 5600, -3], [5600, 7400, -12], [7400, 9400, -5], [9400, 11200, 6], [11200, 12800, -4], [12800, 16000, 0]],
+  limits: [[0, 50], [900, 100], [3000, 70], [3950, 100], [7500, 90], [8650, 100], [12900, 50]],
+  stations: [{ name: 'VALDEOCA', s0: 90, s1: 330 }, { name: 'LAS HERAS', s0: 13760, s1: 14010 }],
+  signals: [
+    { s: 480, id: 'Salida de Valdeoca', a: 'V' },
+    { s: 4700, id: 'Avanzada del apartadero', a: 'A' },
+    { s: 6300, id: 'Entrada del apartadero', a: 'R', opens: true },
+    { s: 8900, id: 'Intermedia', a: 'V' },
+    { s: 11400, id: 'Avanzada de Las Heras', a: 'A' },
+    { s: 12950, id: 'Entrada de Las Heras', a: 'A' },
+    { s: 14120, id: 'Salida de Las Heras', a: 'R' }]
+};
+const pick = (tab, s) => { let r = tab[0]; for (const e of tab) if (s >= e[0]) r = e; return r; };
+LINE.gradeAt = s => { const w = 60; let a = 0; for (const o of [-w, 0, w]) a += pick(LINE.grades, s + o)[2]; return a / 3; };
+LINE.curvAt = s => { for (const [a, b, R] of LINE.curves) if (s > a && s < b) { const t = 110; return clamp(Math.min(s - a, b - s) / t, 0, 1) / R; } return 0; };
+LINE.limitAt = s => pick(LINE.limits, s)[1];
+
+/* ---------- Curvas del manual ---------- */
+const F0 = [0, 50, 175, 255, 390, 480, 480, 480, 480];          // kN en el arranque, puntos 1 a 8
+const P0 = [0, 28, 125, 278, 465, 645, 840, 1010, 1190];        // kW en llanta, leídos de la curva V-esfuerzo
+const EF = [[0, .6], [6, .66], [10, .78], [20, .95], [35, 1], [90, 1.02], [130, .97]];
+function interp(t, x) { if (x <= t[0][0]) return t[0][1]; for (let i = 1; i < t.length; i++) if (x <= t[i][0]) { const [a, p] = t[i - 1], [b, q] = t[i]; return p + (q - p) * (x - a) / (b - a); } return t[t.length - 1][1]; }
+function teNotch(n, v) { if (n <= 0) return 0; const f = F0[n] * (1 - Math.min(v, 6) * .005), h = P0[n] * interp(EF, v) * 3.6 / Math.max(v, .1); const p = n < 5 ? 2.2 : 9; return f / Math.pow(1 + Math.pow(f / h, p), 1 / p); }
+function tractive(n, v) { n = clamp(n, 0, 8); const i = Math.floor(n), r = n - i; return teNotch(i, v) * (1 - r) + (r ? teNotch(i + 1, v) * r : 0); }
+function dynBrake(v) { return 163 * (v < 35 ? v / 35 : 35 / v); }  // máximo de 163 kN a 35 km/h
+function motorAmps(F, v) { if (F < .5) return 0; const k = F / 6; return Math.max(Math.min(k * 40, k / .065 + 170), F * v / 3.6 / .9 / (3 * 1.25)); }
+
+const ASPECT = { V: 'Vía libre', A: 'Anuncio de parada', R: 'Parada' };
+
+class Sim {
+  constructor(o = {}) {
+    this.o = Object.assign({ tons: 0, wagons: 0, rain: false, cold: false, faults: false, deadman: true }, o);
+    const hot = !this.o.cold;
+    this.t = 0; this.s = LINE.start; this.v = 0; this.a = 0;
+    this.signals = LINE.signals.map(x => ({ ...x }));
+    this.bat = hot; this.brk = {}; for (const k of ['bomba', 'control', 'modulos', 'local', 'campoAux', 'ac', 'campoGen', 'freno', 'taco']) this.brk[k] = hot;
+    this.aisl = hot ? 1 : 0;                                    // 0 arranque-aislamiento, 1 marcha
+    this.sw = { portait: 0, aparatos: hot, discoI: 0, discoD: 0, cabina: 0, antiI: 0, antiD: 0, tenueP: 0, tenueA: hot, bomba: hot, campo: 0, marcha: 0 };
+    this.faros = 0; this.dim = .8; this.wiper = 0; this.heater = 0;
+    this.thr = 0; this.rev = 0; this.sel = 0; this.selT = -99;
+    this.eng = hot ? 'run' : 'off'; this.rpm = hot ? 275 : 0; this.primed = 0; this.crank = 0; this.lock = 0; this.starve = 0; this.temp = hot ? 68 : 38;
+    this.nEff = 0; this.F = 0; this.amps = 0; this.Fd = 0; this.dyn = 0; this.slip = 0; this.sand = 0; this.adhCap = 1; this.slipV = 0;
+    this.conm = hot ? 1 : 0; this.eq = 3.4; this.tfa = 3.4; this.mr = hot ? 8.8 : 6.2; this.comp = false; this.bcA = 3.8; this.bcT = 3.5; this.dir = 3.2; this.bc = 3.8;
+    this.auxilio = 0; this.hold = {}; this.urg = 0; this.socorro = 0; this.emer = null; this.pcs = false; this.pcsArm = false;
+    this.dm = { t: 0, st: 0 }; this.asfa = { on: true, ack: 0, last: '', lamp: '', lampT: 0, rebase: 0, trip: false, al: false, key: 1 };
+    this.gr = false; this.grN = 0; this.nextFault = 200 + Math.random() * 300;
+    this.ev = []; this.dTfa = 0; this.over = 0; this.done = null; this.stats = { over: 0, max: 0, emer: 0 }; this.openT = 0;
+  }
+  emit(k, d) { this.ev.push([k, d]); }
+  msg(t, bad) { this.emit('msg', { t, bad }); }
+  get lowV() { return this.bat || (this.eng === 'run' && this.brk.campoAux); }
+  get vk() { return Math.abs(this.v) * 3.6; }
+  get mass() { return 110 + this.o.tons; }
+
+  /* ---------- Mandos con los enclavamientos de la pág. 224-225 ---------- */
+  setThr(n) {
+    if (n === this.thr) return true;
+    if (this.sel === 0 && n > 0) { this.msg('Enclavado: con la selectora en OFF el acelerador solo va a RALENTÍ o PARAR.', 1); this.emit('blocked'); return false; }
+    if (this.sel !== -1) n = Math.round(n);
+    this.thr = clamp(n, -1, 8); this.emit('notch');
+    if (this.thr === -1 && this.eng === 'run') this.stopEngine('Acelerador en PARAR: motor diésel detenido.');
+    if (this.thr > 3 && this.temp < 55 && this.sel === 1 && this.eng === 'run') this.msg('Agua por debajo de 55 °C: no pases del punto 3.', 1);
+    return true;
+  }
+  setRev(r) {
+    r = clamp(r, -1, 1); if (r === this.rev) return true;
+    if (this.sel === -1) { this.msg('Enclavado: el inversor no se mueve con la selectora en B.', 1); this.emit('blocked'); return false; }
+    if (this.thr > 0) { this.msg('Enclavado: lleva antes el acelerador a RALENTÍ.', 1); this.emit('blocked'); return false; }
+    if (this.vk > .5 && r !== 0 && !this.pcs) { this.msg('El inversor solo se mueve con la locomotora parada.', 1); this.emit('blocked'); return false; }
+    this.rev = r; this.emit('lever'); return true;
+  }
+  setSel(x) {
+    x = clamp(x, -1, 1); if (x === this.sel) return true;
+    if (this.thr > 0) { this.msg('Enclavado: la selectora no cambia con el acelerador abierto.', 1); this.emit('blocked'); return false; }
+    if (x === -1 && this.rev === 0) { this.msg('Enclavado: con el inversor en NEUTRO no se puede pasar a B.', 1); this.emit('blocked'); return false; }
+    if (x === 0) this.selT = this.t;
+    if (x === -1 && this.t - this.selT < 10) this.msg('El manual pide esperar 10 s en OFF antes del freno dinámico. Actuará al cumplirse.');
+    this.sel = x; this.emit('lever'); return true;
+  }
+  toggle(k) { this.sw[k] = this.sw[k] ? 0 : 1; this.emit('click'); }
+  toggleBrk(k) { this.brk[k] = !this.brk[k]; this.emit('clack'); }
+  toggleBat() { this.bat = !this.bat; this.emit('clack'); }
+  stopEngine(m) { if (this.eng === 'run') { this.eng = 'stop'; this.emit('engstop'); if (m) this.msg(m); } }
+  stopButton() { this.emit('click'); this.stopEngine('Motor diésel parado con el pulsador.'); }
+  resetGround() { this.emit('click'); if (this.gr) { if (this.t - this.gr < 10) this.msg('Espera 10 s antes de reponer el relé de tierra.', 1); else { this.gr = false; this.msg(this.grN >= 3 ? 'Tercera actuación: el manual manda aislar la unidad.' : 'Relé de tierra repuesto.'); } } }
+  deadman() { this.dm.t = 0; if (this.dm.st) { this.dm.st = 0; } this.emit('pedal'); if (this.emer === 'hm') this.clearEmer('hm'); }
+  asfaAck() { if (this.asfa.trip && !this.asfa.al) return this.asfaAlarm(); this.emit('click'); if (this.asfa.ack > 0) { this.asfa.ack = 0; this.emit('asfaok'); } }
+  asfaAlarm() { this.emit('click'); const A = this.asfa; if (A.trip && !A.al) { A.al = true; this.emit('asfaok'); this.msg('Alarma reconocida. Por debajo de 5 km/h, pulsa REARME ASFA (naranja).'); } }
+  asfaRearm() { this.emit('click'); const A = this.asfa; if (!A.trip) return; if (!A.al) this.msg('Reconoce antes la alarma con el pulsador rojo.', 1); else if (this.vk > 5) this.msg('El ASFA no se rearma hasta bajar de 5 km/h.', 1); else { A.trip = A.al = false; A.lamp = ''; this.clearEmer('asfa'); } }
+  /* Llave: 0 desconectado, 1 conectado, 2 rebase autorizado (vuelve sola a los 10 s) */
+  asfaKey(d) { const A = this.asfa, k = clamp(A.key + d, 0, 2); if (k === A.key) return; A.key = k; A.rebase = k === 2 ? 10 : 0; this.emit('clack'); if (k === 0) { A.ack = 0; if (!A.trip) A.lamp = ''; this.emit('asfaok'); } this.msg(['ASFA desconectado: nadie vigila las señales.', 'ASFA conectado.', 'Rebase autorizado: tienes 10 s para pasar la señal.'][k], k === 0); }
+  toggleUrg() { this.urg = this.urg ? 0 : 1; this.emit('clunk'); if (this.urg) this.trip('urg', 'Freno de urgencia.'); else this.clearEmer('urg'); }
+  toggleSocorro() { this.socorro = this.socorro ? 0 : 1; this.emit('clunk'); if (this.socorro) this.trip('soc', 'Válvula de socorro abierta.'); else this.clearEmer('soc'); }
+  trip(c, m) { if (!this.emer) { this.emer = c; this.pcs = true; this.pcsArm = false; this.stats.emer++; this.emit('emer'); this.msg(m, 1); } }
+  clearEmer(c) { if (this.emer === c) { this.emer = null; this.eq = this.tfa; this.msg('Para recuperar potencia: acelerador en RALENTÍ, inversor en NEUTRO y de nuevo en marcha. Después afloja el freno.'); } }
+
+  /* ---------- Paso de integración ---------- */
+  step(dt) {
+    this.t += dt; const h = this.hold, vk = this.vk;
+    /* Diésel 16-567E: 275 r.p.m. en ralentí y +80 por punto hasta 835 */
+    const lv = this.lowV, fuel = lv && this.brk.bomba && this.brk.control && this.sw.bomba;
+    this.fuel = fuel; this.lock = Math.max(0, this.lock - dt);
+    this.priming = !!(h.cebar && fuel && this.eng === 'off');
+    if (this.priming) { const p = this.primed; this.primed = Math.min(1, p + dt / 6); if (p < 1 && this.primed >= 1) this.msg('Combustible sin burbujas en el cristal. Pasa a ARRANQUE.'); }
+    const canCrank = h.arrancar && this.eng !== 'run' && this.bat && this.brk.control && this.brk.local && this.aisl === 0 && !this.lock;
+    if (canCrank) {
+      if (this.eng !== 'crank') { this.eng = 'crank'; this.crank = 0; this.emit('crank'); if (!(this.brk.campoGen && this.brk.ac && this.brk.campoAux)) this.msg('Riesgo para los motores de arranque: faltan disyuntores de campo o control C.A.', 1); }
+      this.crank += dt; this.rpm = toward(this.rpm, 95, dt * 70);
+      if (this.crank > 3.2 && this.primed >= 1 && fuel) { this.eng = 'run'; this.emit('fire'); this.msg('Motor diésel en marcha. Pulsador de bajo nivel de agua rearmado.'); }
+      else if (this.crank > 15) { this.lock = 120; this.msg('15 s de arranque sin éxito: espera 2 minutos.', 1); }
+    } else if (this.eng === 'crank') { this.eng = 'off'; }
+    if (h.arrancar && !canCrank && this.eng !== 'run' && !this._cr) { this.msg(this.lock ? 'Motores de arranque enfriándose: ' + Math.ceil(this.lock) + ' s.' : !this.bat ? 'Seccionador de batería abierto.' : this.aisl ? 'El arranque exige el conmutador en ARRANQUE-AISLAMIENTO.' : 'Faltan los disyuntores CONTROL o CONTROL LOCAL.', 1); }
+    this._cr = h.arrancar;
+    if (this.eng === 'run') {
+      if (!fuel) { this.starve += dt; if (this.starve > 7) this.stopEngine('Motor parado por falta de combustible.'); } else this.starve = 0;
+    }
+    const er = this.eng === 'run' && this.aisl === 1 && this.sw.marcha && !this.pcs && !this.gr && this.brk.control && this.brk.ac;
+    this.er = er;
+    const braking = this.sel === -1 && this.rev !== 0 && er && this.sw.campo && this.brk.campoGen && this.t - this.selT > 10;
+    if (this.eng === 'run') {
+      let r = 275; if (er) r = this.sel === -1 ? (this.thr > .4 ? 435 : 275) : 275 + 80 * Math.max(0, this.thr - 1);
+      this.rpm += clamp(r - this.rpm, -62 * dt, (this.rpm < 270 ? 130 : 48) * dt);
+      const Tt = 62 + 20 * this.nEff / 8; this.temp += (Tt - this.temp) * dt / (this.temp < 55 ? 260 : 160);
+    } else if (this.eng !== 'crank') { this.rpm = toward(this.rpm, 0, dt * 85); if (this.eng === 'stop' && this.rpm < 1) { this.eng = 'off'; this.primed = 0; } }
+
+    /* Tracción */
+    const pull = er && this.sw.campo && this.brk.campoGen && this.brk.modulos && this.sel === 1 && this.rev !== 0 && this.thr >= 1;
+    const nT = pull ? Math.min(this.thr, (this.rpm - 275) / 80 + 1.25) : 0;
+    this.nEff = toward(this.nEff, nT, dt * (nT > this.nEff ? .55 : 2.2));
+    let F = tractive(this.nEff, vk);
+    const mu0 = this.o.rain ? .21 : .33, mu = mu0 * (7.5 / (vk + 44) + .161) / .3315 * (this.sand > 0 ? 1.18 : 1), lim = mu * 110 * G;
+    if (F * this.adhCap > lim && this.slip <= 0) { this.slip = 1.1; this.sand = 6; this.adhCap = Math.max(.25, lim / F * .8); this.emit('slip'); }
+    if (this.slip > 0) { this.slip -= dt; this.slipV = Math.min(12, this.slipV + dt * 9); } else { this.slipV = Math.max(0, this.slipV - dt * 9); this.adhCap = Math.min(1, this.adhCap + dt * .035); }
+    this.adhCap = Math.min(this.adhCap, Math.max(.2, F > 1 ? lim * .985 / F + (this.slip > 0 ? 0 : .03) : 1));
+    if (this.sand > 0) this.sand -= dt;
+    F *= this.adhCap; this.F = F;
+    const dT = braking ? clamp(this.thr / 8, 0.04, 1) : 0; this.dyn = toward(this.dyn, dT, dt * .35);
+    this.Fd = dynBrake(vk) * this.dyn;
+    const I = this.dyn > .01 ? -600 * this.dyn * clamp(vk / 12, 0, 1) : motorAmps(F, vk); this.amps += (I - this.amps) * Math.min(1, dt * 3);
+
+    /* Aire: depósito principal ~9 kg/cm², T.F.A. 5 kg/cm² */
+    if (this.mr < 8) this.comp = true; if (this.mr > 9.3) { if (this.comp) this.emit('unload'); this.comp = false; }
+    if (this.comp && this.eng === 'run') this.mr += 6.67 / 60 * .95 * this.rpm / 835 * dt;
+    const srv = this.conm === 1 && this.brk.freno && lv && !this.auxilio, tf0 = this.tfa;
+    if (!this.emer) {
+      if (srv) {
+        if (h.frenar) { if (this.eq > 4.7) this.eq = 4.65; this.eq = Math.max(3.2, this.eq - .38 * dt); }
+        if (h.aflojar && this.eq < 5) this.eq = Math.min(5, this.eq + .45 * dt);
+        if (h.rapido) this.eq = Math.min(5.05, this.eq + 1.3 * dt);
+        if (h.sobrecarga) this.eq = Math.min(5.4, this.eq + .12 * dt); else if (this.eq > 5) this.eq = Math.max(5, this.eq - .006 * dt);
+      } else if (this.auxilio) { if (h.dirAp) this.eq = Math.max(3, this.eq - .5 * dt); if (h.dirAf) this.eq = Math.min(5, this.eq + .5 * dt); }
+      if (srv || this.auxilio) {
+        const up = (this.o.tons ? .11 : .3) * (h.rapido ? 2 : 1);
+        this.tfa = this.eq < this.tfa ? Math.max(this.eq, this.tfa - .55 * dt) : Math.min(this.eq, this.mr - .2, this.tfa + up * dt);
+        if (this.tfa > tf0) this.mr -= (this.tfa - tf0) * (this.o.tons ? .9 : .22);
+      }
+    } else this.tfa = Math.max(0, this.tfa - 3.2 * dt), this.eq = Math.max(0, this.eq - 2 * dt);
+    this.dTfa = (this.tfa - tf0) / dt;
+    const bt = this.tfa > 4.72 ? 0 : Math.min(3.8, (5 - this.tfa) * 2.55);
+    const bcA0 = this.bcA;
+    this.bcA = toward(this.bcA, bt, dt * (bt > this.bcA ? 1.1 : .55)); this.bcT += (bt - this.bcT) * dt / (bt > this.bcT ? (this.emer ? 4 : 7) : 11);
+    const d0 = this.dir; if (!this.auxilio) { if (h.dirAp) this.dir = Math.min(3.5, this.dir + 1.5 * dt); if (h.dirAf) this.dir = Math.max(0, this.dir - 1.7 * dt); }
+    this.dirRate = (this.dir - d0) / dt; this.bcRate = (this.bcA - bcA0) / dt;
+    if (this.dir > d0) this.mr -= (this.dir - d0) * .06;
+    this.bc = Math.max(this.bcA, this.dir);
+
+    /* Hombre muerto: 30 s pisado como máximo, 2,5 s de aviso y urgencia */
+    if (this.o.deadman && this.rev !== 0 && vk > 2 && !this.emer) {
+      this.dm.t += dt;
+      if (this.dm.st === 0 && this.dm.t > 30) { this.dm.st = 1; this.dm.t = 0; this.emit('hm'); }
+      else if (this.dm.st === 1 && this.dm.t > 2.5) { this.dm.st = 2; this.sand = 5; this.trip('hm', 'Hombre muerto: frenado de urgencia.'); }
+    } else if (!this.emer && this.dm.st) this.dm.st = 0;
+
+    /* Control neumático */
+    if (this.pcs && !this.emer && this.thr <= 0) { if (this.rev === 0) this.pcsArm = true; else if (this.pcsArm) { this.pcs = false; this.pcsArm = false; this.msg('Control neumático repuesto.'); } }
+
+    /* Averías */
+    if (this.o.faults && this.t > this.nextFault && this.amps > 250 && !this.gr) { this.gr = this.t; this.grN++; this.nextFault = this.t + 240 + Math.random() * 400; this.msg('Relé de tierra: espera 10 s y pulsa REPOSICIÓN.', 1); }
+    this.alarm = this.gr !== false || (this.aisl === 1 && this.sw.marcha && this.sw.bomba && lv && (this.eng !== 'run' || !this.brk.ac));
+
+    /* ASFA analógico */
+    const A = this.asfa; if (A.rebase > 0 && (A.rebase -= dt) <= 0) { A.rebase = 0; A.key = 1; this.emit('clack'); } if (A.lampT > 0 && (A.lampT -= dt) <= 0 && !A.trip) A.lamp = '';
+    if (A.ack > 0 && !this.emer) { A.ack -= dt; if (A.ack <= 0) { A.ack = 0; this.asfaTrip('Sin reconocimiento en 3 s: ASFA frena de urgencia.'); } }
+
+    /* Dinámica longitudinal */
+    const T = this.o.tons, V = vk, len = 20 + this.o.wagons * 14;
+    const grade = (LINE.gradeAt(this.s) * 110 + (T ? (LINE.gradeAt(this.s - len * .3) + LINE.gradeAt(this.s - len * .8)) / 2 * T : 0)) / 1000 * G;
+    const res = (110 * 16 + 20 * V + .55 * V * V) / 1000 + T * (2 + V * V / 2400) / 100 + Math.abs(LINE.curvAt(this.s)) * 600 * G * this.mass / 1000 * 1;   // [est]
+    const kf = .62 + .38 * Math.exp(-V / 28), brake = Math.min(118 * this.bc / 3.8 * kf, mu * 110 * G) + T * .47 * this.bcT / 3.8 * kf * 1.15;            // [est]
+    let drive = F * this.rev - grade; const oppose = res + brake + this.Fd, m = this.mass * 1.07;
+    if (Math.abs(this.v) < .02 && Math.abs(drive) <= res + (T ? T * .02 : 1) + brake) { this.a = 0; this.v = 0; }
+    else { const dir = Math.abs(this.v) < .02 ? Math.sign(drive) : Math.sign(this.v), a = (drive - dir * oppose) / m; const v1 = this.v + a * dt; this.a = a; this.v = (this.v !== 0 && Math.sign(v1) !== Math.sign(this.v)) ? 0 : v1; }
+    const s0 = this.s; this.s = clamp(this.s + this.v * dt, 40, LINE.length - 200); if (this.s === 40 || this.s === LINE.length - 200) this.v = 0;
+    this.balises(s0, this.s);
+
+    /* Señal que abre, exceso de velocidad y llegada */
+    for (const g of this.signals) if (g.opens && g.a === 'R' && g.s - this.s < 450 && g.s > this.s) { if (vk < 25) this.openT += dt; if (this.openT > 14) { g.a = 'V'; this.msg('La señal de entrada ha abierto: vía libre.'); this.emit('sig'); } }
+    this.stats.max = Math.max(this.stats.max, vk);
+    if (vk > LINE.limitAt(this.s) + 4) this.stats.over += dt;
+    if (vk > 119.7 && !this.over) { this.over = 1; this.msg('Velocidad máxima de la relación 61:16 superada (119,7 km/h).', 1); } else if (vk < 115) this.over = 0;
+    if (!this.done && this.v === 0 && this.s > 13780 && this.s < 14119) { this.done = { err: this.s - LINE.stopB }; this.emit('done'); }
+  }
+  asfaTrip(m) { this.asfa.trip = true; this.asfa.al = false; this.asfa.ack = 0; this.asfa.lamp = 'R'; this.trip('asfa', m); }
+  balises(a, b) {
+    if (b <= a) return; const A = this.asfa; if (!this.lowV || !A.key) return;
+    for (const g of this.signals) for (const [x, prev] of [[g.s - 300, 1], [g.s - 3, 0]]) if (a < x && b >= x) {
+      if (g.a === 'V') { A.lamp = 'V'; A.lampT = 4; A.last = 'L3'; this.emit('asfaL3'); }
+      else if (g.a === 'A') { A.lamp = 'A'; A.lampT = 10; A.last = 'L1'; A.ack = 3; this.emit('asfaL1'); }
+      else if (prev) { A.last = 'L7'; if (this.vk > 60) this.asfaTrip('Baliza previa L7 a más de 60 km/h: ASFA frena de urgencia.'); else { A.lamp = 'R'; A.lampT = 10; this.emit('asfaL7'); } }
+      else { A.last = 'L8'; if (A.rebase > 0) { A.lamp = 'R'; A.lampT = 10; this.emit('asfaL7'); } else this.asfaTrip('Señal en parada rebasada: ASFA frena de urgencia.'); }
+    }
+  }
+  nextSignal() { for (const g of this.signals) if (g.s > this.s) return { d: g.s - this.s, name: ASPECT[g.a], a: g.a }; return null; }
+  lamps() {
+    const p = this.hold.prueba && this.lowV, l = this.lowV, bl = this.t % .5 < .25;
+    return { neum: p || l && this.pcs, avfreno: p, engmotor: p || l && this.eng === 'off' && this.aisl === 1 && this.sw.marcha, caliente: p || this.temp > 95, tierra: p || l && this.gr !== false, hm: p || l && this.dm.st > 0, patin: p || l && this.slip > 0 && bl, ca: p || l && this.aisl === 1 && this.sw.marcha && (this.eng !== 'run' || !this.brk.ac), engcomp: p, sobre: p || l && this.eq > 5.06 };
+  }
+}
+const API = { Sim, LINE, tractive, dynBrake, motorAmps, clamp };
+if (typeof module !== 'undefined') module.exports = API; else root.S319 = API;
+})(typeof self !== 'undefined' ? self : this);
