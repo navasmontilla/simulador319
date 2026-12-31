@@ -8,7 +8,7 @@ const G = 9.81;
 
 /* ---------- Línea (inventada) ---------- */
 const LINE = {
-  length: 15200, start: 262, stopB: 13990,
+  length: 15200, start: 262, stopB: 13990, paso: 9500,
   curves: [[1500, 2300, 1100], [3100, 3800, -560], [5200, 6000, 1300], [7600, 8500, -900], [9900, 10700, 1000], [11600, 12200, -1200]],
   grades: [[0, 900, 0], [900, 2600, 8], [2600, 4200, 13], [4200, 5600, -3], [5600, 7400, -12], [7400, 9400, -5], [9400, 11200, 6], [11200, 12800, -4], [12800, 16000, 0]],
   limits: [[0, 50], [900, 100], [3000, 70], [3950, 100], [7500, 90], [8650, 100], [12900, 50]],
@@ -291,7 +291,7 @@ class Sim {
     else { const dir = Math.abs(this.v) < .02 ? Math.sign(drive) : Math.sign(this.v), a = (drive - dir * oppose) / m; const v1 = this.v + a * dt; this.a = a; this.v = (this.v !== 0 && Math.sign(v1) !== Math.sign(this.v)) ? 0 : v1; }
     this.energia(dt, (vA + this.v) / 2, grade, res, brake, braking);
     const s0 = this.s; this.s = clamp(this.s + this.v * dt, 40, LINE.length - 200); if (this.s === 40 || this.s === LINE.length - 200) this.v = 0;
-    this.balises(s0, this.s);
+    this.balises(s0, this.s); this.paso(dt);
 
     /* Señal que abre, exceso de velocidad y llegada */
     for (const g of this.signals) if (g.opens && g.a === 'R' && g.s - this.s < 450 && g.s > this.s) { if (vk < 25) this.openT += dt; if (this.openT > 14) { g.a = 'V'; this.msg('La señal de entrada ha abierto: vía libre.'); this.emit('sig'); } }
@@ -316,6 +316,13 @@ class Sim {
     const kg = run ? GAS.b * (P.freno + GAS.Pr * Math.pow(w, 1.5)) : 0; P.gas = kg * GAS.pci / 3.6; this.lh = kg / GAS.rho; this.litros += this.lh * dt / 3600; P.dyn = this.Fd * u; P.aire = brake * u; P.res = res * u;
     if (!this.vj) { if (u < .03) return; this.vj = { t: 0, L: 0, m: 0, trac: 0, dyn: 0, aire: 0, res: 0, alt: 0, cin: 0, gen: 0 }; }
     const J = this.vj, h = dt / 3600; if (this.done) return; J.t += dt; J.L += this.lh * h; J.m += u * dt; J.trac += this.F * this.rev * v * h; J.dyn += P.dyn * h; J.aire += P.aire * h; J.res += P.res * h; J.alt += grade * v * h; J.gen += P.gen * h; J.cin = .5 * this.mass * 1.07 * this.v * this.v / 3600;
+  }
+  /* Paso a nivel del km 9,5. Aviso a 1.750 m: 7 s de luces y campana, 8 s de bajada. Abre al pasar la cola */
+  paso(dt) {
+    const P = LINE.paso, cola = this.s - 20 - this.o.wagons * 14, on = this.s > P - 1750 && cola < P + 12; if (!this.pn) this.pn = { on, t: 99, k: on ? 1 : 0 }; const Q = this.pn;
+    if (on !== Q.on) { Q.on = on; Q.t = 0; } Q.t += dt; Q.k = clamp(Q.k + (on ? Q.t > 7 ? dt / 8 : 0 : -dt / 7), 0, 1);
+    /* Obstáculo en la vía: choque por conservación de la cantidad de movimiento, con restitución e */
+    const O = this.obst; if (O && !O.hit && O.en && this.s + 1.9 >= O.s && this.v > 0) { const M = this.mass * 1000, m = O.m, e = .15; O.hit = this.t; O.vh = this.vk; O.vt = this.v; this.v -= (1 + e) * m / (M + m) * this.v; this.msg('Choque con la furgoneta a ' + Math.round(O.vh) + ' km/h.', 1); this.emit('choque', O.vh); if (O.vh > 25 && !this.emer) { this.urg = 1; this.trip('urg', 'El golpe ha roto la tubería de freno: el tren frena de urgencia.'); } }
   }
   asfaTrip(m) { this.asfa.trip = true; this.asfa.al = false; this.asfa.ack = 0; this.asfa.lamp = 'R'; this.trip('asfa', m); }
   balises(a, b) {

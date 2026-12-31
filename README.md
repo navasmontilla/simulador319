@@ -46,6 +46,10 @@ En la portada hay tres opciones: motor en marcha, arranque manual en frío, y ar
 
 En «Conducción», elige «Piloto automático» y el tren hace solo el viaje hasta Las Heras. Explica cada maniobra, señala el mando que toca y resuelve las averías si están activadas. Se puede mirar alrededor, cambiar de vista, acelerar el viaje (×2, ×4) y tomar el mando en cualquier momento. Para devolvérselo, pausa y «Ceder el mando al piloto».
 
+## Escenarios
+
+En la portada, la pestaña «Escenarios» ofrece 20 ejercicios de 2 a 6 minutos en tres grupos: conducción, seguridad y averías. Se pueden hacer con guía paso a paso o en modo examen, y casi todos se pueden ver antes resueltos por el piloto automático. Al acabar dan una nota y explican por qué se hace así. Las notas se guardan en el navegador.
+
 ## Panel «Por dentro»
 
 Durante el viaje, el botón «Por dentro» o la tecla I abre un panel con seis apartados: por dónde va la potencia, el freno de aire vehículo a vehículo, el punto de trabajo sobre las curvas de esfuerzo y velocidad, el registro del viaje, el consumo y las gráficas de las magnitudes que elijas, por posición o por tiempo. El índice de consumo compara tu gasóleo con el del piloto automático en el mismo punto (100 es igual; más de 100, menos gasto). «Guardar datos (CSV)» exporta una fila por segundo.
@@ -67,6 +71,7 @@ En Ajustes, «Averías» permite que salgan al azar durante el viaje o practicar
 | `cab.js` | Modelo 3D de la cabina |
 | `maq.js` | Sala de máquinas: pasillo, compresor, generador y motor |
 | `piloto.js` | Piloto automático: conducción, averías y explicaciones |
+| `esc.js` | Escenarios: situación de partida, suceso, guía y nota |
 | `panel.js` | Panel «Por dentro»: esquemas, gráficas, consumo y CSV |
 | `modelo-319-200.pdf` | Descripción completa del modelo |
 | `modelo-latex/` | Fuente del documento y datos de sus figuras |

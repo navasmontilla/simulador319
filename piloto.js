@@ -14,10 +14,16 @@ class Piloto {
   habla() { if (this.t < this.capT || !this.cola.length) return; const q = this.cola.shift(); if (this.t - q.h > 25 * (this.k || 1)) return this.habla(); this.pon(q.t, q.o); }
   /* ---------- Velocidad objetivo: la menor de las curvas de frenado hacia cada restricción ---------- */
   objetivo() {
-    const S = this.S, s = S.s, b = .20; let v = LINE.limitAt(s) - 4, por = 'lim', dist = 1e9, vF = v; const cap = (d, vc, k, a = b) => { const x = Math.sqrt(vc * vc + 2 * a * 12.96 * Math.max(0, d)); if (x < v) { v = x; por = k; dist = d; vF = vc; } };
+    const S = this.S, s = S.s, b = .20; let v = Math.min(LINE.limitAt(s) - 4, S.o.tope || 999), por = 'lim', dist = 1e9, vF = v; const cap = (d, vc, k, a = b) => { const x = Math.sqrt(vc * vc + 2 * a * 12.96 * Math.max(0, d)); if (x < v) { v = x; por = k; dist = d; vF = vc; } };
     for (const [x, l] of LINE.limits) if (x > s) cap(x - s - 40, l - 4, 'lim'); 
     for (const g of S.signals) if (g.s > s && g.a === 'R' && !(g.s > 14000)) { cap(g.s - 300 - s - 60, 45, 'senal'); cap(g.s - 420 - s, 20, 'senal', .16); cap(g.s - 70 - s, 0, 'senal', .16); }
+    if (S.obst && S.obst.en && !S.obst.hit && S.obst.s - s < 620) cap(S.obst.s - s - 27, 0, 'senal', .22);
     cap(LINE.stopB - 3 - s, 0, 'fin', s > 13700 ? .17 : .16); return { v, por, dist, vF };
+  }
+  /* El mayor punto que admite la adherencia: el amperímetro y la experiencia dicen lo mismo a un maquinista */
+  agarra(n, v, nm) {
+    if (v > 14 || this.S.a > .015) this.tLen = this.t; const l = (this.S.fz || [0, 0, 1, 0, 0, 1e9])[5] * (this.t - (this.tLen || 0) > 6 ? 1.4 : .96);   // si no avanza, arriesga un punto más y deja trabajar a los areneros
+     while (n > 1 && tractive(n, v) * nm > l) n--; return n;
   }
   /* ---------- Una sola mano: cada gesto espera al anterior ---------- */
   puede(d) { return this.t - this.tMano > d; }
@@ -87,7 +93,7 @@ class Piloto {
       const lleno = S.tfa > 4.86 && S.bcT < .75; if (q && (q.sinPot || q.para)) { this.arr = 0; return; } this.aEq(5); if (!lleno && v < 2) { if (this.arr === 1) { this.aDir(S.auxilio ? 0 : 2.6); if (S.tfa > 4.5) this.aSel(1); return; } }
       if (this.arr === 1 && this.aSel(1)) { this.arr = 2; this.tA = this.t; S.hold.bocina = 1; this.di('Selectora en 1 y un toque de bocina antes de mover.', { ver: 'combinador', s: 5, ya: 1 }); }
       if (this.arr === 2) { if (this.t - this.tA > 1) S.hold.bocina = 0; if (this.t - this.tA > 2) { const sube = fz[0] > 25; if (sube && S.thr < 3) { this.aThr(3, .8); return; } this.aDir(0); if (S.thr < 1) this.aThr(1); if (S.dir < .3) { this.arr = 3; this.tA = this.t; this.di(sube ? 'Arranque en rampa: primero algo de tiro y después se suelta el freno directo, para que el tren no retroceda.' : 'Freno directo suelto y acelerador al punto 1: se estiran los enganches sin tirones. Después, punto a punto.', { p: 'cur' }); } } return; }
-      if (this.arr === 3) { this.aDir(0); if (v > 4) { this.arr = 0; this.reg = 'tira'; } else if (this.t - this.tA > 3) this.aThr(Math.min(4, 1 + Math.floor((this.t - this.tA) / 3)), 1.2); if (this.t - this.tA > 40) this.arr = 0; return; }
+      if (this.arr === 3) { this.aDir(0); if (v > 4) { this.arr = 0; this.reg = 'tira'; } else if (this.t - this.tA > 3) this.aThr(this.agarra(Math.min(4, 1 + Math.floor((this.t - this.tA) / 3)), v, nm), 1.2); if (this.t - this.tA > 40) this.arr = 0; return; }
     }
     if (S.dir > 0 && !S.auxilio && vt > 2 && v > 1) this.aDir(0);
     /* Aceleración que se quiere y fuerza que hace falta */
@@ -99,21 +105,33 @@ class Piloto {
     if (this.reg !== 'frena' && tA < -14 && this.tReg > 3 || para && this.reg !== 'frena') { this.reg = 'frena'; this.tReg = 0; } else if (this.reg === 'frena' && !para && (tA > 14 && this.tReg > 4 || e > 5 && tA > 0)) { this.reg = 'tira'; this.tReg = 0; }
     if (this.reg === 'tira') {
       this.aEq(5); if (!pot) { if (S.thr > 0) this.aThr(0, .35); return; } if (S.sel !== 1) { this.aSel(1); return; }
-      let n = 0; if (tA > 4) for (n = 1; n < maxN && tractive(n, v) * nm < tA; n++); if (S.slip > 0 && !this.pat) { this.pat = this.t; n = Math.max(1, S.thr - 1); this.di('PATINAJE: las ruedas resbalan. Actúan los areneros y se quita un punto hasta que agarren.', { una: 'pat' + (S.t / 240 | 0), ver: 'pupitre', s: 4 }); } if (this.pat && this.t - this.pat < 7) n = Math.min(n, Math.max(1, S.thr)); else this.pat = 0;
+      let n = 0; if (tA > 4) for (n = 1; n < maxN && tractive(n, v) * nm < tA; n++); n = this.agarra(n, v, nm); if (S.slip > 0 && !this.pat) { this.pat = this.t; n = Math.max(1, S.thr - 1); this.di('PATINAJE: las ruedas resbalan. Actúan los areneros y se quita un punto hasta que agarren.', { una: 'pat' + (S.t / 240 | 0), ver: 'pupitre', s: 4 }); } if (this.pat && this.t - this.pat < 7) n = Math.min(n, Math.max(1, S.thr)); else this.pat = 0;
       if (S.bcT > .5 && n > 2) n = 2; n = Math.min(n, maxN); const df = Math.abs(n - S.thr); if (n !== S.thr && (df > 1 || this.t - this.tN > 5 || n > maxN - 0 || S.thr > maxN)) { if (this.aThr(n, n < S.thr ? .6 : 1.5) || df > 1) this.tN = this.t; } if (this.tN === undefined) this.tN = this.t;
       if (S.thr >= 4) this.di('El amperímetro mide la corriente de los motores de tracción: mucha a baja velocidad, menos al coger marcha. Por eso se sube punto a punto.', { una: 'amp', p: 'pot', ver: 'pupitre', s: 6 }); return;
     }
     /* Frenar: primero el dinámico, que no gasta zapatas; el aire completa */
     let B = Math.max(0, -tA); const puedeD = !S.mot && S.er && S.sw.campo && !para && !(q && q.sinPot), maxD = Math.min(q && q.maxD || 8, this.dynMax), va = puedeD && (v > 16 || S.sel === -1 && v > 10); if (q && q.maxD) this.dynMax = 2.5;
     let Fd = 0; if (va) { if (S.sel === 1) { if (S.thr > 0) this.aThr(0, .45); else this.aSel(0); } else if (S.sel === 0) { if (S.t - S.selT > 10.2 && B > 6) { if (this.aSel(-1)) this.di('Freno dinámico: selectora en B. Los motores de tracción trabajan como generadores y su resistencia sujeta el tren sin gastar zapatas.', { una: 'dyn', p: 'pot', ver: 'combinador', s: 6 }); } else if (S.t - S.selT < 4) this.di('Selectora en OFF. El manual pide 10 segundos de espera antes del freno dinámico, para que se descarguen los motores.', { una: 'off', p: 'pot', ver: 'combinador', s: 5 }); } else { const n = clamp(Math.round(B / dynBrake(Math.max(v, 1)) * 16) / 2, .5, maxD); this.aThr(n, .35); Fd = dynBrake(v) * clamp(S.thr / 8, 0, 1); } } else if (S.sel === -1) { this.aSel(0); } else if (S.thr > 0) this.aThr(0, .4);
-    const espera = va && S.sel === 0 && S.t - S.selT < 10.4 && e > -4, R = B - Fd, cil = x => (118 * Math.min(x, 3.8) + S.o.tons * .47 * 1.15 * x) / 3.8 * fz[2], falta = R > (S.eq < 4.9 ? -12 : 16) && !espera && (e < 1.5 || para || v < 25);
+    const espera = va && S.sel === 0 && S.t - S.selT < 10.4 && e > -4, R = B - Fd, cil = x => (118 * Math.min(x, 3.8) + S.o.tons * .47 * 1.15 * x) / 3.8 * fz[2], falta = R > (S.eq < 4.9 ? -12 : 16) && !espera && (e < 1.5 || para || v < 25) && !(S.o.tope && O.por === 'lim' && S.eq > 4.9 && e > -4 && !(q && q.maxD));
     let bt = 0; if (falta) { const u = cil(1); bt = clamp(R / u, 0, 3.8); if (bt < .74) bt = .74; } let eq = bt ? 5 - bt / 2.55 : 5; if (S.eq < 4.9 && bt && eq > S.eq && eq - S.eq < .22) eq = S.eq;
     if (v < 9 && O.dist < 60 && (O.por === 'fin' || O.por === 'senal')) { eq = Math.min(eq, 4.62); if (O.dist < 6 || v < 1) this.aDir(2.2); }
     if (this.t - this.tEq > .15) this.aEq(eq); if (S.eq < 4.8) this.di(S.auxilio ? 'Freno de auxilio: la palanca del directo baja la presión de la tubería y frena todo el tren.' : 'Freno automático: al bajar la presión de la tubería, cada vagón aplica sus zapatas. Tarda unos segundos en llegar a la cola, por eso se frena con antelación.', { una: S.auxilio ? 'aux' : 'aire', p: 'fre', ver: 'freno', s: 6 });
   }
+  /* ---------- Paso a nivel: señal, silbato y obstáculo ---------- */
+  pasoNivel() {
+    const S = this.S, P = LINE.paso, s = S.s, h = S.hold, O = S.obst, d = O ? O.s - s : 0;
+    if (O && O.en && !O.hit && d < 620) {
+      if (!this.obs) { this.obs = this.t; const a = S.v * S.v / 2 / Math.max(1, d - 10); if (a > .42 && !S.emer) { S.toggleUrg(); this.usa('urg'); this.di('¡Furgoneta en la vía a ' + Math.round(d) + ' metros! Seta de urgencia y silbato. A ' + Math.round(S.vk) + ' km/h no da tiempo a parar: cada kilómetro por hora que se quite cuenta.', { ya: 1, mal: 1, ver: 'conducir', s: 9 }); } else this.di('Furgoneta parada en el paso, a ' + Math.round(d) + ' metros. Las barreras están bajadas y la señal decía «protegido», pero la vía no está libre. Silbato y a frenar.', { ya: 1, mal: 1, ver: 'conducir', s: 9 }); }
+      const x = (this.t - this.obs) % 3.4; h.bocina = S.vk > 3 && x < 2.2 ? 1 : 0; this.silb = this.t; return;
+    }
+    if (O && O.hit && !this.och) { this.och = 1; h.bocina = 0; this.di('Ha sido inevitable. El tren apenas pierde velocidad en el choque: pesa ' + Math.round(S.mass * 1000 / O.m) + ' veces lo que la furgoneta.', { ya: 1, mal: 1, ver: 'conducir', s: 9 }); }
+    if (s > P - 1200 && s < P - 1000) this.di('Señal de paso a nivel: la barra blanca indica «protegido», las barreras ya están bajadas. Con el aspa amarilla a destellos habría que prepararse para parar ante el paso.', { una: 'spn', ver: 'conducir', s: 6 });
+    if (s > P - 515 && s < P - 250 && !this.silb) { this.silb = this.t; h.bocina = 1; this.di('Cartelón con una S: silbar. Se avisa a quien pueda estar cruzando el paso a nivel.', { una: 'silb', ver: 'conducir', s: 5 }); } else if (this.silb && h.bocina && this.t - this.silb > 2.3 && !this.arr) h.bocina = 0;
+  }
   /* ---------- Relato del viaje ---------- */
   cuenta(q) {
     const S = this.S, s = S.s, v = S.vk;
+    this.pasoNivel();
     if (this.tramo < TRAMO.length && s > TRAMO[this.tramo][0]) { if (!q) this.di(TRAMO[this.tramo][1], { p: 'cur' }); this.tramo++; }
     const L = LINE.limitAt(s); if (L > this.lim && !q) this.di('El límite sube a ' + L + ' km/h.' + (v < L - 30 && (S.fz || [0])[0] > 20 ? ' En plena rampa, con ' + Math.round(S.mass) + ' toneladas, el tren no llegará a tanto.' : ' Más acelerador.')); this.lim = L;
     for (const [x, l] of LINE.limits) if (x > s && x - s < 1100 && l < L && v > l && !q) this.di('A ' + km(x - s) + ', el límite baja a ' + l + ' km/h. Con ' + Math.round(S.mass) + ' toneladas hay que empezar a reducir ya.', { una: 'l' + x });

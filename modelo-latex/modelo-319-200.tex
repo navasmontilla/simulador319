@@ -35,7 +35,7 @@
 {\small\setlength{\parskip}{-.6pt}\tableofcontents}\clearpage
 
 \section{Alcance y procedencia de los datos}
-Este documento describe el modelo que ejecuta el simulador: ecuaciones, parámetros, lógica y orden de cálculo. Todo lo que sigue está en los archivos \cod{sim.js} (física, mandos, averías), \cod{piloto.js} (piloto automático) y \cod{panel.js} (esquemas, gráficas y registro).
+Este documento describe el modelo que ejecuta el simulador: ecuaciones, parámetros, lógica y orden de cálculo. Todo lo que sigue está en los archivos \cod{sim.js} (física, mandos, averías), \cod{piloto.js} (piloto automático), \cod{esc.js} (escenarios) y \cod{panel.js} (esquemas, gráficas y registro).
 
 El modelo combina datos de la máquina con hipótesis propias. Para no confundirlos, cada valor lleva una marca:
 \begin{description}[leftmargin=2.2em,labelwidth=1.6em]
@@ -255,6 +255,17 @@ Parada, previa & L7 & Urgencia si se pasa a más de \SI{60}{\kmh}.\\
 Parada, en la señal & L8 & Urgencia siempre, salvo rebase autorizado (llave, \SI{10}{s}).\\\bottomrule\end{tabularx}\end{center}
 Tras un frenado, el rearme exige reconocer la alarma y bajar de \SI{5}{\kmh}. Es una versión reducida del sistema: no incluye controles de velocidad progresivos ni las variantes modernas.
 
+\subsection{Paso a nivel y choque}
+El paso del kilómetro 9,5 es automático. Con el tren a \SI{1750}{m} empiezan luces y campana; a los \SI{7}{s} bajan las semibarreras, que tardan \SI{8}{s}, y se abren al pasar la cola\E. La señal de paso a nivel, a unos \SI{1000}{m}, muestra una barra blanca («protegido») cuando los brazos están abajo y un aspa amarilla a destellos («sin protección») en caso contrario; a \SI{500}{m} hay un cartelón de silbar. No se modela su baliza ASFA.
+
+La señal informa de las barreras, no de la vía. Si hay un obstáculo de masa $m$ y el tren, de masa $M$ y velocidad $v$, lo alcanza, se aplica la conservación de la cantidad de movimiento con restitución $e=\num{0.15}$\E:
+\begin{equation}v'=v\left[1-(1+e)\,\frac{m}{M+m}\right].\end{equation}
+Con $M=\SI{530}{t}$ y $m=\SI{2.5}{t}$ el tren pierde un 0,5~\% de su velocidad. Por encima de \SI{25}{km/h} se supone rota la tubería de freno y hay frenado de urgencia\E.
+
+El movimiento posterior de la furgoneta es el de un sólido rígido con seis grados de libertad. En cada punto de contacto, a distancia $\mathbf r$ del centro de masas y con normal $\mathbf n$, se aplica el impulso
+\begin{equation}J=\frac{-(1+e)\,\mathbf v_\mathrm{rel}\cdot\mathbf n}{\dfrac1m+\left[\mathbf I^{-1}(\mathbf r\times\mathbf n)\right]\times\mathbf r\cdot\mathbf n}\end{equation}
+y un impulso tangencial limitado por el rozamiento, $|J_t|\leq\mu J$, con $\mu=\num{0.6}$ en el suelo y \num{0.25} en el testero\E. El paso es de \SI{4}{ms}. El polvo, los fragmentos y la abolladura son efectos visuales, sin valor predictivo.
+
 \section{Averías}
 En modo aleatorio, la primera avería llega tras 90 a \SI{180}{s} de tracción por encima de \SI{10}{\kmh}, y las siguientes, 100 a \SI{220}{s} después. Los síntomas y remedios siguen la tabla de localización del manual\M; los tiempos son estimados\E.
 \begin{center}\small\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{27mm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}\toprule Avería & Qué hace en el modelo & Cómo se resuelve\\\midrule
@@ -266,6 +277,17 @@ Motor de tracción & El relé de tierra vuelve a actuar tras \SI{7}{s} con más 
 Panel de freno & El disyuntor FRENO salta a los \SI{1.5}{s} de rearmarlo & Freno de AUXILIO con la palanca del directo\\
 Freno dinámico & AVISO FRENO; a los \SI{6}{s} se desconecta & Bajar al punto 3 o menos\\
 Sobrevelocidad & Corta la inyección & Armar la palanca y arrancar\\\bottomrule\end{tabularx}\end{center}
+
+\section{Escenarios de aprendizaje}
+Un escenario coloca el tren en un punto de la línea con un estado dado, provoca un suceso y comprueba unos criterios. No cambia ninguna ecuación. Hay 20, en tres grupos:
+\begin{description}
+\item[Conducción] puesta en marcha en frío, arranque en rampa (seco y mojado), bajada solo con dinámico, parada de precisión y consumo.
+\item[Seguridad] señal en rojo, rebase autorizado, recuperación tras un frenado del ASFA y dos obstáculos en el paso a nivel, uno evitable y otro no.
+\item[Averías] las de la sección anterior y un diagnóstico al azar en el que solo se dan los síntomas.
+\end{description}
+Cada criterio $j$ tiene un peso $w_j$ y un grado de cumplimiento $c_j\in[0,1]$: todo o nada en los de seguridad, y lineal en los de tiempo, distancia y gasóleo. La nota es
+\begin{equation}N=100\,\frac{\sum_j w_jc_j}{\sum_j w_j}-5\,n_\mathrm{pistas},\end{equation}
+con un máximo de 45 si no se alcanza el objetivo. Se supera con 50. Los pesos y umbrales son una elección didáctica\E.
 
 \section{Piloto automático}
 El piloto no altera la física. Lee lo que vería un maquinista (más el perfil, que uno real conoce) y acciona los mismos mandos, uno cada vez y con sus enclavamientos.
@@ -284,7 +306,7 @@ Es un control por dinámica inversa: como conoce $F_g$ y $R$, no necesita térmi
 
 \textbf{Régimen}, con histéresis de \SI{14}{kN} para no alternar entre tracción y freno:
 \begin{itemize}
-\item \emph{Tira}: el menor punto $n$ con $F_n(V)\geq F^\ast$, sin saltos de punto en menos de \SI{5}{s}. Si las ruedas patinan, quita uno.
+\item \emph{Tira}: el menor punto $n$ con $F_n(V)\geq F^\ast$, sin saltos de punto en menos de \SI{5}{s}. No pide más de lo que admite la adherencia; si aun así las ruedas patinan, quita un punto.
 \item \emph{Frena}: primero el dinámico por encima de \SI{16}{\kmh}, en pasos de medio punto. Lo que falta, $F^\ast-F_d$, se convierte en presión de cilindro y de ahí en presión de tubería, $p_e=5-c/2{,}55$. Remata la parada con aire y freno directo.
 \end{itemize}
 \textbf{Averías.} En cada instante, una lista ordenada por urgencia decide la acción siguiente: urgencias, diésel parado, disyuntores, freno, motores de tracción, relé de tierra y preparación. Cada acción espera a que la cámara llegue al mando y a que dé tiempo a leer la explicación.
@@ -294,7 +316,7 @@ Es un control por dinámica inversa: como conoce $F_g$ y $R$, no necesita térmi
 \begin{center}\small\begin{tabular}{@{}lrrr@{}}\toprule Magnitud & Manual & Modelo & Diferencia\\\midrule Esfuerzo a \SI{18}{\kmh}, punto 8 & \SI{231}{kN} & \SI{218}{kN} & $-5{,}6$~\%\\ Freno dinámico máximo & \SI{163}{kN} & \SI{163}{kN} & impuesto\\ Potencia en el eje, punto 8 & \SI{1454}{kW} & \SI{1420}{kW} & $-2{,}4$~\%\\\bottomrule\end{tabular}\end{center}
 
 \textbf{Balance de energía.} Viajes completos del piloto automático, sin averías y con carril seco:
-\begin{center}\small\begin{tabular}{@{}lrrr@{}}\toprule & Sola & 7 vagones & 12 vagones\\\midrule Tiempo en movimiento & 13 min 16 s & 14 min 55 s & 17 min 25 s\\ Gasóleo (l) & 21,0 & 63,8 & 89,7\\ Litros por \num{1000} t\,km & 13,9 & 8,8 & 7,2\\ Trabajo de tracción (kWh) & 50,4 & 175,7 & 251,0\\ \quad rodadura y res. aerodinámica & 25,2 & 87,6 & 134,8\\ \quad freno dinámico & 15,5 & 30,8 & 20,2\\ \quad zapatas & 8,9 & 52,9 & 88,6\\ \quad desnivel & 0,9 & 4,3 & 7,4\\ Rendimiento del gasóleo a la llanta & 23,9~\% & 27,5~\% & 27,9~\%\\ \bottomrule\end{tabular}\end{center}
+\begin{center}\small\begin{tabular}{@{}lrrr@{}}\toprule & Sola & 7 vagones & 12 vagones\\\midrule Tiempo en movimiento & 13 min 16 s & 14 min 55 s & 17 min 28 s\\ Gasóleo (l) & 21,0 & 63,8 & 89,7\\ Litros por \num{1000} t\,km & 13,9 & 8,8 & 7,2\\ Trabajo de tracción (kWh) & 50,4 & 175,7 & 251,0\\ \quad rodadura y res. aerodinámica & 25,2 & 87,6 & 134,7\\ \quad freno dinámico & 15,5 & 30,8 & 20,6\\ \quad zapatas & 8,9 & 52,9 & 88,3\\ \quad desnivel & 0,9 & 4,3 & 7,4\\ Rendimiento del gasóleo a la llanta & 23,9~\% & 27,5~\% & 27,9~\%\\ \bottomrule\end{tabular}\end{center}
 El error de cierre de la ecuación~\eqref{eq:bal} es inferior a \SI{0.0001}{kWh} en los tres casos.
 
 \textbf{Paso de tiempo.} Con el tren de 7 vagones, reducir $\Delta t$ de \num{0.02} a \SI{0.005}{s} cambia el tiempo de viaje en \SI{0.04}{s}, el gasóleo un 0,2~\% y el punto de parada en \SI{0.2}{m}.

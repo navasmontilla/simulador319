@@ -98,6 +98,7 @@ class Audio319 {
       clack: buf(strike(sr, .14, [[620, .35, .014], [1350, .25, .01], [2400, .15, .006]], 1.1, .005, 3500, 6)),
       notch: buf(strike(sr, .18, [[240, .5, .02], [540, .4, .016], [1240, .22, .009]], 1.2, .006, 2400, 7)),
       lever: buf(strike(sr, .25, [[170, .6, .03], [410, .4, .025], [900, .2, .012]], 1.2, .01, 1600, 8)),
+      crash: buf(strike(sr, 1.5, [[58, 1, .12], [131, .7, .1], [286, .5, .16], [523, .3, .22], [911, .2, .2], [1650, .12, .15]], 2.4, .13, 2600, 21)),
       clunk: buf(strike(sr, .4, [[85, .9, .06], [190, .5, .05], [470, .25, .03]], 1.2, .02, 900, 9)),
       joint: buf(strike(sr, .3, [[62, 1, .045], [118, .7, .035], [310, .25, .02], [760, .12, .012]], 1.6, .012, 700, 10)),
       relay: buf(strike(sr, .1, [[1100, .3, .01], [2100, .2, .007]], .9, .004, 4200, 11)),
@@ -110,6 +111,7 @@ class Audio319 {
   tone(f, seq, g = .1) { const t = this.c.currentTime, o = this.asfa; o.o.frequency.setValueAtTime(f, t); o.g.gain.cancelScheduledValues(t); o.g.gain.setValueAtTime(0, t); let x = t; for (const [on, off] of seq) { o.g.gain.setTargetAtTime(g, x, .003); x += on; o.g.gain.setTargetAtTime(0, x, .005); x += off; } }
   event(k, S) {
     if (!this.ok) return;
+    if (k === 'choque') { const g = Math.min(1, .25 + S.obst.vh / 90); this.play('crash', g, .85); this.play('coup', g * .6); this.play('crash', g * .35, 1.5, -.3, .09); this.play('unload', g * .3, 1.6, .2, .12); return; }
     if (this.real) {
       if (k === 'crank') { this.play('r_pin', .35 + .6 * (this.room || 0)); return; } if (k === 'fire') { this.tf = this.c.currentTime; this.engineShot('start'); return; } if (k === 'engstop') { this.engineShot('stop'); return; }
       if (k === 'notch') { this.play('r_n' + (1 + Math.random() * 3 | 0), .75, .96 + Math.random() * .08); this.play('notch', .22); return; } if (k === 'lever') { this.play('r_rev', .55); this.play('relay', .2, .8, .3, .12); return; } if (k === 'click') { this.play('r_sw', .75, .95 + Math.random() * .1); return; }
@@ -162,6 +164,8 @@ class Audio319 {
     set(this.buzz.g.gain, S.dm.st === 1 ? .07 : 0, .005);
     if (S.lowV && S.asfa.trip && !S.asfa.al && t > (this.aT || 0)) { this.tone(720, [[.22, .08], [.22, 0]], .11); this.aT = t + .7; }
     if (S.alarm && t >= this.nextB) { this.play('bell', .3, 1, -.3); this.nextB = t + .095; }
+    /* Campana del paso a nivel: se oye al acercarse, más con la ventanilla abierta */
+    if (S.pn && S.pn.on && t > (this.pT || 0)) { const d = Math.abs(L.paso - S.s); if (d < 320) { this.play('bell', .16 * Math.pow(1 - d / 320, 2) * (.35 + win) + .004, .82, S.s < L.paso ? -.2 : 0); this.pT = t + .42; } }
     if (S.wiper && t > (this.wT || 0)) { this.play('unload', .05, 1.8, -.2); this.wT = t + .85; }
   }
 }
