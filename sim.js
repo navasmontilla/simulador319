@@ -37,6 +37,10 @@ function tractive(n, v) { n = clamp(n, 0, 8); const i = Math.floor(n), r = n - i
 function dynBrake(v) { return 163 * (v < 35 ? v / 35 : 35 / v); }  // máximo de 163 kN a 35 km/h
 function motorAmps(F, v) { if (F < .5) return 0; const k = F / 6; return Math.max(Math.min(k * 40, k / .065 + 170), F * v / 3.6 / .9 / (3 * 1.25)); }
 
+/* ---------- Consumo [est]: recta de Willans, del orden de los valores publicados del 16-567C (unas 15 l/h en ralentí y 400 en el punto 8) ---------- */
+const GAS = { b: .205, Pr: 300, rho: .845, pci: 42.7, R: .012, ng: .90 };        // kg/kWh indicado, kW de rozamiento a 835 r.p.m., kg/l, MJ/kg, ohmios por motor, rendimiento del generador
+const TAU = .05;                                                                // s, constante de tiempo de la tubería entre dos vehículos [est]
+
 const ASPECT = { V: 'Vía libre', A: 'Anuncio de parada', R: 'Parada' };
 
 class Sim {
@@ -59,6 +63,9 @@ class Sim {
     this.trpA = false; this.trpO = false; this.trpS = false;                    // disparos: bajo nivel de agua, baja presión de aceite, sobrevelocidad
     this.fault = null; this.bag = []; this.wt = 0; this.nextFault = this.o.faults === 'azar' ? 90 + Math.random() * 90 : 12; this.avT = 0; this.avCut = false;
     this.ev = []; this.dTfa = 0; this.over = 0; this.done = null; this.stats = { over: 0, max: 0, emer: 0 }; this.openT = 0;
+    this.pw = new Array(this.o.wagons + 1).fill(this.tfa); this.cw = new Array(this.o.wagons).fill(this.bcT);   // presión de la tubería y de los cilindros, vehículo a vehículo
+    this.lh = 0; this.litros = 0; this.pot = { gas: 0, freno: 0, aux: 0, gen: 0, joule: 0, rueda: 0, dyn: 0, aire: 0, res: 0, V: 0, I: 0 };
+    this.vj = null;                                                             // contadores del viaje, desde que el tren se mueve
   }
   emit(k, d) { this.ev.push([k, d]); }
   msg(t, bad) { this.emit('msg', { t, bad }); }
@@ -145,9 +152,9 @@ class Sim {
     }
     const k = F.k;
     if (k === 'tierra') { if (this.gr === false) this.endFault('Relé de tierra repuesto: vuelve la potencia.'); }
-    else if (k === 'disy') { if (this.brk[F.b]) this.endFault('Disyuntor rearmado: todo vuelve a la normalidad.'); }
+    else if (k === 'disy') { if (this.brk[F.b] && !run) { F.k = 'parado'; this.msg('Disyuntor rearmado, pero el diésel se ha quedado sin combustible y hay que arrancarlo.', 1); } else if (this.brk[F.b]) this.endFault('Disyuntor rearmado: todo vuelve a la normalidad.'); }
     else if (k === 'caliente') { if (this.temp > 95) F.hot = 1; if (this.temp > 104 && run) { this.fault = null; this.startFault('agua'); } else if ((F.hot || this.t - F.t > 40) && this.thr <= 3 && this.temp < 84) this.endFault('El ventilador ha entrado y el agua baja de 84 °C. Puedes volver a pedir potencia.'); }
-    else if (k === 'agua' || k === 'aceite' || k === 'sobre') { if (run && this.aisl === 1 && !this.trpA && !this.trpO && !this.trpS && !this.pcs) this.endFault('Motor otra vez en marcha y con tensión. Sigue el viaje.'); }
+    else if (k === 'agua' || k === 'aceite' || k === 'sobre' || k === 'parado') { if (run && this.aisl === 1 && !this.trpA && !this.trpO && !this.trpS && !this.pcs) this.endFault('Motor otra vez en marcha y con tensión. Sigue el viaje.'); }
     else if (k === 'motor') {
       if (this.mot === F.p && this.aisl === 1 && this.gr === false) { this.endFault('Pareja averiada fuera de servicio. Sigues con cuatro motores, menos tiro y sin freno dinámico.'); return; }
       if (this.gr === false && this.mot !== F.p && Math.abs(this.amps0) > 120) { F.w = (F.w || 0) + dt; if (F.w > 7) { F.w = 0; this.ground(); } }
@@ -250,7 +257,7 @@ class Sim {
     this.dTfa = (this.tfa - tf0) / dt;
     const bt = this.tfa > 4.72 ? 0 : Math.min(3.8, (5 - this.tfa) * 2.55);
     const bcA0 = this.bcA;
-    this.bcA = toward(this.bcA, bt, dt * (bt > this.bcA ? 1.1 : .55)); this.bcT += (bt - this.bcT) * dt / (bt > this.bcT ? (this.emer ? 4 : 7) : 11);
+    this.bcA = toward(this.bcA, bt, dt * (bt > this.bcA ? 1.1 : .55)); this.tuberia(dt);
     const d0 = this.dir; if (!this.auxilio) { if (h.dirAp) this.dir = Math.min(3.5, this.dir + 1.5 * dt); if (h.dirAf) this.dir = Math.max(0, this.dir - 1.7 * dt); }
     this.dirRate = (this.dir - d0) / dt; this.bcRate = (this.bcA - bcA0) / dt;
     if (this.dir > d0) this.mr -= (this.dir - d0) * .06;
@@ -278,10 +285,11 @@ class Sim {
     const T = this.o.tons, V = vk, len = 20 + this.o.wagons * 14;
     const grade = (LINE.gradeAt(this.s) * 110 + (T ? (LINE.gradeAt(this.s - len * .3) + LINE.gradeAt(this.s - len * .8)) / 2 * T : 0)) / 1000 * G;
     const res = (110 * 16 + 20 * V + .55 * V * V) / 1000 + T * (2 + V * V / 2400) / 100 + Math.abs(LINE.curvAt(this.s)) * 600 * G * this.mass / 1000 * 1;   // [est]
-    const kf = .62 + .38 * Math.exp(-V / 28), brake = Math.min(118 * this.bc / 3.8 * kf, mu * 110 * G) + 55 * this.mano + T * .47 * this.bcT / 3.8 * kf * 1.15;            // [est]
-    let drive = F * this.rev - grade; const oppose = res + brake + this.Fd, m = this.mass * 1.07;
+    const kf = .62 + .38 * Math.exp(-V / 28), bL = Math.min(118 * this.bc / 3.8 * kf, mu * 110 * G) + 55 * this.mano, bT = T * .47 * this.bcT / 3.8 * kf * 1.15, brake = bL + bT;            // [est]
+    this.fz = [grade, res, kf, bL, bT, lim]; const vA = this.v; let drive = F * this.rev - grade; const oppose = res + brake + this.Fd, m = this.mass * 1.07;
     if (Math.abs(this.v) < .02 && Math.abs(drive) <= res + (T ? T * .02 : 1) + brake) { this.a = 0; this.v = 0; }
     else { const dir = Math.abs(this.v) < .02 ? Math.sign(drive) : Math.sign(this.v), a = (drive - dir * oppose) / m; const v1 = this.v + a * dt; this.a = a; this.v = (this.v !== 0 && Math.sign(v1) !== Math.sign(this.v)) ? 0 : v1; }
+    this.energia(dt, (vA + this.v) / 2, grade, res, brake, braking);
     const s0 = this.s; this.s = clamp(this.s + this.v * dt, 40, LINE.length - 200); if (this.s === 40 || this.s === LINE.length - 200) this.v = 0;
     this.balises(s0, this.s);
 
@@ -291,6 +299,23 @@ class Sim {
     if (vk > LINE.limitAt(this.s) + 4) this.stats.over += dt;
     if (vk > 119.7 && !this.over) { this.over = 1; this.msg('Velocidad máxima de la relación 61:16 superada (119,7 km/h).', 1); } else if (vk < 115) this.over = 0;
     if (!this.done && this.v === 0 && this.s > 13780 && this.s < 14119) { this.done = { err: this.s - LINE.stopB }; this.emit('done'); }
+  }
+  /* Tubería del freno: cadena de tramos con resistencia y capacidad. La orden sale de la cabeza y llega a la cola con retraso.
+     Cada vagón tiene su distribuidor y su cilindro; bcT es la media, que es lo que frena */
+  tuberia(dt) {
+    const p = this.pw, c = this.cw, n = c.length, k = Math.min(.5, dt / TAU), pc = x => x > 4.72 ? 0 : Math.min(3.8, (5 - x) * 2.55), cil = (y, b) => y + (b - y) * dt / (b > y ? (this.emer ? 4 : 7) : 11);
+    p[0] = this.tfa; if (!n) { this.bcT = cil(this.bcT, pc(this.tfa)); return; }
+    let a = p[0], m = 0; for (let i = 1; i <= n; i++) { const q = p[i], d = i < n ? p[i + 1] : q; p[i] = q + k * (a - 2 * q + d); a = q; m += c[i - 1] = cil(c[i - 1], pc(p[i])); }
+    this.bcT = m / n;
+  }
+  /* Contabilidad de potencia, gasóleo y energía. No influye en la marcha */
+  energia(dt, v, grade, res, brake, braking) {
+    const P = this.pot, u = Math.abs(v), run = this.eng === 'run', w = this.rpm / 835, I = this.F > .5 ? Math.abs(this.amps0 || 0) : 0, nm = this.mot ? 4 : 6;
+    P.rueda = this.F * u; P.joule = nm * GAS.R * I * I / 1000; P.I = this.dyn > .01 ? Math.abs(this.amps0 || 0) : I; P.V = I > 5 ? (P.rueda + P.joule) / (nm / 2 * I) * 1000 : 0;
+    P.gen = P.rueda + P.joule > 0 ? (P.rueda + P.joule) / GAS.ng : braking ? 25 * this.dyn : 0; P.aux = run ? 79 * w * w * w + (this.comp ? 35 * w : 0) : 0; P.freno = run ? P.gen + P.aux : 0;
+    const kg = run ? GAS.b * (P.freno + GAS.Pr * Math.pow(w, 1.5)) : 0; P.gas = kg * GAS.pci / 3.6; this.lh = kg / GAS.rho; this.litros += this.lh * dt / 3600; P.dyn = this.Fd * u; P.aire = brake * u; P.res = res * u;
+    if (!this.vj) { if (u < .03) return; this.vj = { t: 0, L: 0, m: 0, trac: 0, dyn: 0, aire: 0, res: 0, alt: 0, cin: 0, gen: 0 }; }
+    const J = this.vj, h = dt / 3600; if (this.done) return; J.t += dt; J.L += this.lh * h; J.m += u * dt; J.trac += this.F * this.rev * v * h; J.dyn += P.dyn * h; J.aire += P.aire * h; J.res += P.res * h; J.alt += grade * v * h; J.gen += P.gen * h; J.cin = .5 * this.mass * 1.07 * this.v * this.v / 3600;
   }
   asfaTrip(m) { this.asfa.trip = true; this.asfa.al = false; this.asfa.ack = 0; this.asfa.lamp = 'R'; this.trip('asfa', m); }
   balises(a, b) {
@@ -308,6 +333,6 @@ class Sim {
     return { neum: p || l && this.pcs, avfreno: p || l && this.fault && this.fault.k === 'avfreno' && bl, engmotor: p || l && this.eng !== 'run' && this.eng !== 'crank' && this.aisl === 1 && this.sw.marcha, caliente: p || l && this.temp > 95, tierra: p || l && this.gr !== false, hm: p || l && this.dm.st > 0, patin: p || l && this.slip > 0 && bl, ca: p || l && this.aisl === 1 && this.sw.marcha && (this.eng !== 'run' || !this.brk.ac), engcomp: p, sobre: p || l && this.eq > 5.06 };
   }
 }
-const API = { Sim, LINE, tractive, dynBrake, motorAmps, clamp };
+const API = { Sim, LINE, GAS, TAU, F0, P0, EF, teNotch, tractive, dynBrake, toward, motorAmps, clamp };
 if (typeof module !== 'undefined') module.exports = API; else root.S319 = API;
 })(typeof self !== 'undefined' ? self : this);

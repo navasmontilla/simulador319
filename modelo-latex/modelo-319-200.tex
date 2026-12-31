@@ -1,0 +1,342 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla,es-noindentfirst,es-noshorthands]{babel}\spanishdecimal{,}
+\usepackage{mathpazo}\usepackage[scaled=.92]{helvet}\usepackage{microtype}
+\usepackage[margin=25mm,headheight=15pt]{geometry}
+\usepackage{textcomp,amsmath,amssymb,booktabs,tabularx,array,enumitem,xcolor,titlesec,fancyhdr,caption,needspace}
+\usepackage{siunitx}\sisetup{output-decimal-marker={,},group-minimum-digits=5,per-mode=symbol}
+\DeclareSIUnit\kgcm{\text{kg/cm}^2}\DeclareSIUnit\kgcms{\text{kg/cm}^2\text{/s}}\DeclareSIUnit\kmh{\text{km/h}}\DeclareSIUnit\rpm{\text{r.p.m.}}
+\usepackage{tikz,pgfplots}\pgfplotsset{compat=1.18}
+\usetikzlibrary{arrows.meta,positioning,fit,calc,shapes.geometric}\usepgfplotslibrary{groupplots,fillbetween}
+\definecolor{az}{HTML}{16628F}\definecolor{bl}{HTML}{257DE0}\definecolor{na}{HTML}{E0561A}\definecolor{ag}{HTML}{008F73}\definecolor{ma}{HTML}{C93F7D}\definecolor{am}{HTML}{B87D00}\definecolor{gr}{HTML}{5B707D}\definecolor{fo}{HTML}{EEF2F4}
+\usepackage[colorlinks,linkcolor=az,urlcolor=az,citecolor=az,pdftitle={Modelo del simulador de la locomotora 319.200},pdfauthor={A. Navas}]{hyperref}
+\titleformat{\section}{\sffamily\bfseries\Large\color{az}}{\thesection}{.6em}{}\titleformat{\subsection}{\sffamily\bfseries\large}{\thesubsection}{.6em}{}
+\pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small\sffamily Modelo del simulador 319.200}\fancyhead[R]{\small\sffamily\nouppercase{\leftmark}}\fancyfoot[C]{\small\thepage}\renewcommand{\headrulewidth}{.3pt}
+\captionsetup{font=small,labelfont={bf,sf}}\setlist{nosep,leftmargin=1.4em}\setlength{\parskip}{.45em}\setlength{\parindent}{0pt}\renewcommand{\arraystretch}{1.13}
+\newcommand{\etq}[2]{{\setlength{\fboxsep}{1.2pt}\raisebox{.15ex}{\colorbox{#1}{\color{white}\sffamily\bfseries\scriptsize #2}}}}
+\newcommand{\M}{\,\etq{az}{M}}\newcommand{\D}{\,\etq{ag}{D}}\newcommand{\E}{\,\etq{na}{E}}
+\newcommand{\cod}[1]{{\small\texttt{#1}}}\newcommand{\sat}[3]{\operatorname{sat}_{#1}^{#2}\!\left(#3\right)}
+\pgfplotsset{every axis/.append style={width=.92\linewidth,height=62mm,grid=major,grid style={gray!20},axis line style={gray!60},tick style={gray!60},label style={font=\small},tick label style={font=\small},legend style={font=\footnotesize,draw=none,fill=white,fill opacity=.85,text opacity=1},legend cell align=left,/pgf/number format/.cd,use comma,1000 sep={}}}
+\tikzset{caja/.style={draw=gr,fill=fo,rounded corners=1pt,align=center,font=\small\sffamily,inner sep=5pt},fl/.style={-{Latex[length=2.2mm]},draw=gr,line width=.7pt},et/.style={font=\scriptsize\sffamily,align=center}}
+\begin{document}
+\begin{titlepage}\sffamily
+\vspace*{18mm}{\color{az}\rule{\linewidth}{3pt}}\\[8mm]
+{\fontsize{34}{38}\selectfont\bfseries Modelo del simulador\\[2mm]de la locomotora 319.200\par}\vspace{6mm}
+{\Large Mecánica del tren, tracción, freno, lógica de mando,\\ seguridad, consumo y piloto automático\par}\vspace{14mm}
+\begin{tikzpicture}\begin{axis}[width=\linewidth,height=82mm,xmin=0,xmax=120,ymin=0,ymax=500,xlabel={Velocidad (km/h)},ylabel={Esfuerzo en llanta (kN)}]
+\foreach \n in {1,...,7}{\addplot[gr!55,line width=.6pt] table[x=v,y=n\n]{d/fv.dat};}
+\addplot[bl,line width=1.8pt] table[x=v,y=n8]{d/fv.dat};\addplot[na,dashed,line width=1.2pt] table[x=v,y=mus]{d/fv.dat};\addplot[ag,line width=1.2pt] table[x=v,y=r1i]{d/fv.dat};
+\node[anchor=west,text=bl] at (axis cs:17,250) {Punto 8};\node[anchor=west,text=na] at (axis cs:62,262) {Adherencia, carril seco};\node[anchor=west,text=ag] at (axis cs:62,124) {530 t en rampa de 13 milésimas};
+\end{axis}\end{tikzpicture}
+\vfill A. Navas, con Claude Opus 5.6\\ Diciembre de 2026\\[3mm]
+\small Proyecto no oficial y sin ánimo de lucro. No sirve para formar maquinistas ni describe una locomotora concreta en servicio.
+\\[4mm]{\color{az}\rule{\linewidth}{1pt}}
+\end{titlepage}
+{\small\setlength{\parskip}{-.6pt}\tableofcontents}\clearpage
+
+\section{Alcance y procedencia de los datos}
+Este documento describe el modelo que ejecuta el simulador: ecuaciones, parámetros, lógica y orden de cálculo. Todo lo que sigue está en los archivos \cod{sim.js} (física, mandos, averías), \cod{piloto.js} (piloto automático) y \cod{panel.js} (esquemas, gráficas y registro).
+
+El modelo combina datos de la máquina con hipótesis propias. Para no confundirlos, cada valor lleva una marca:
+\begin{description}[leftmargin=2.2em,labelwidth=1.6em]
+\item[\M] \textbf{Manual.} Tomado o leído del Manual del Maquinista de la locomotora J16CW/AC (MACOSA, julio de 1984).
+\item[\D] \textbf{Deducido.} Obtenido por cálculo a partir de datos del manual.
+\item[\E] \textbf{Estimado.} Hipótesis del autor. El manual no da el dato; el valor es verosímil, pero no está medido.
+\end{description}
+Conviene retener la lista de lo estimado: la adherencia, la resistencia al avance, los tiempos y esfuerzos del freno, las constantes térmicas, el consumo y las pérdidas eléctricas. Las conclusiones \emph{cualitativas} del simulador son sólidas; las cifras de frenada y gasóleo son órdenes de magnitud.
+
+\subsection{Datos generales de la locomotora}
+\begin{center}\small\begin{tabular}{@{}ll@{\hspace{1.6em}}ll@{}}\toprule
+Tipo & Co'Co' \M & Motor diésel & 16-567E, 16 cil., 2T \M\\
+Masa en servicio & \SI{110}{t}, toda adherente \M & Régimen & 275 a \SI{835}{\rpm} \M\\
+Diámetro de rueda & \SI{1067}{mm} \M & Potencia bruta & 1977 CV (\SI{1454}{kW}) \M\\
+Relación de engranajes & 61:16 \M & Potencia para tracción & 1870 CV (\SI{1375}{kW}) \M\\
+Velocidad máxima & \SI{119.7}{\kmh} \M & Generador principal & AR10-D1 \M\\
+Velocidad mínima continua & \SI{18}{\kmh} \M & Motores de tracción & 6 D77B \M\\
+Esfuerzo continuo & \SI{23550}{kg} (\SI{231}{kN}) \M & Depósito de gasóleo & \SI{4500}{l} \M\\ \bottomrule
+\end{tabular}\end{center}
+
+\section{Arquitectura e integración temporal}
+\begin{figure}[ht]\centering\begin{tikzpicture}[node distance=7mm and 9mm]
+\node[caja,minimum width=30mm](man){Mandos\\ \scriptsize maquinista o piloto};\node[caja,right=of man,minimum width=30mm](enc){Enclavamientos\\ \scriptsize y protecciones};
+\node[caja,right=of enc,minimum width=27mm](die){Diésel\\ \scriptsize $n$, $T$, combustible};\node[caja,right=of die,minimum width=27mm](tra){Tracción y\\ freno dinámico};
+\node[caja,below=11mm of enc,minimum width=30mm](air){Freno de aire\\ \scriptsize tubería, cilindros};\node[caja,below=11mm of tra,minimum width=27mm](din){Dinámica\\ \scriptsize $s$, $v$};\node[caja,below=11mm of die,minimum width=27mm](adh){Adherencia\\ \scriptsize patinaje, arena};
+\node[caja,below=11mm of air,minimum width=30mm](seg){ASFA y hombre\\ muerto};\node[caja,below=11mm of din,minimum width=27mm](lin){Línea\\ \scriptsize perfil, señales};\node[caja,below=11mm of adh,minimum width=27mm](ene){Energía y\\ consumo};
+\draw[fl](man)--(enc);\draw[fl](enc)--(die);\draw[fl](die)--(tra);\draw[fl](man)|-(air);\draw[fl](tra)--(din);\draw[fl](adh)--(din);\draw[fl](air)to[out=20,in=165](din);\draw[fl](lin)--(din);\draw[fl](din)--(ene);\draw[fl](seg)--(air);\draw[fl](lin.south)--++(0,-4mm)-|(seg.south);
+\end{tikzpicture}\caption{Bloques del modelo. Los mandos pasan siempre por los enclavamientos, también cuando conduce el piloto automático.}\end{figure}
+
+La simulación avanza con paso fijo $\Delta t\leq\SI{0.02}{s}$. En cada fotograma se consume el tiempo real transcurrido, con un máximo de \SI{0.1}{s} para que una pausa del navegador no provoque saltos, repartido en los pasos necesarios. El tiempo acelerado ($\times2$, $\times4$) aumenta el número de pasos, no su tamaño.
+
+La velocidad se integra con Euler explícito en las fuerzas, y la posición, con la velocidad ya actualizada (Euler semiimplícito):
+\begin{equation}v_{k+1}=v_k+a(s_k,v_k)\,\Delta t,\qquad s_{k+1}=s_k+v_{k+1}\,\Delta t .\end{equation}
+Si $v$ cambia de signo dentro del paso se fija $v_{k+1}=0$, de modo que el rozamiento nunca invierte la marcha. El orden de cálculo en cada paso es: combustible y arranque, régimen y temperatura, tracción y patinaje, freno dinámico, aire, hombre muerto, control neumático, averías, ASFA, fuerzas y movimiento, energía, balizas y señales.
+
+Casi todos los actuadores usan una rampa limitada, que se escribe
+\begin{equation}\operatorname{ramp}(x,x^\ast,r)=x+\sat{-r\Delta t}{+r\Delta t}{x^\ast-x},\label{eq:ramp}\end{equation}
+donde $x^\ast$ es la consigna y $r$ la velocidad máxima de cambio. $\sat{a}{b}{\cdot}$ limita al intervalo $[a,b]$.
+
+\section{La línea}
+La línea es ficticia: \SI{13.7}{km} entre la salida de Valdeoca ($s=\SI{262}{m}$) y el punto de parada de Las Heras ($s=\SI{13990}{m}$), con un desnivel neto de \SI{3}{m} y una cota máxima unos \SI{34}{m} por encima de la salida.
+\begin{figure}[ht]\centering\begin{tikzpicture}\begin{groupplot}[group style={group size=1 by 2,vertical sep=5mm,xticklabels at=edge bottom},width=.95\linewidth,xmin=0,xmax=14.4]
+\nextgroupplot[height=38mm,ylabel={Cota rel. (m)},ymin=-5,ymax=40]\addplot[gr,line width=1.2pt,fill=fo] table[x=s,y expr=\thisrow{z}-700]{d/perfil.dat}\closedcycle;
+\nextgroupplot[height=48mm,ylabel={Velocidad (km/h)},xlabel={Posición $s$ (km)},ymin=0,ymax=119,legend pos=south east]\addplot[na,line width=1.2pt,const plot] table[x=s,y=lim]{d/v1.dat};\addlegendentry{Límite}\addplot[bl,line width=1.2pt] table[x=s,y=v]{d/v1.dat};\addlegendentry{Piloto, 7 vagones}
+\end{groupplot}\end{tikzpicture}\caption{Perfil de la línea, límites y velocidad del piloto automático con 420 t remolcadas.}\end{figure}
+
+La inclinación $i(s)$, en milésimas, es constante por tramos y se suaviza con la media de tres puntos separados \SI{60}{m}: $\bar i(s)=\tfrac13\left[i(s-60)+i(s)+i(s+60)\right]$. La curvatura crece y decrece linealmente en \SI{110}{m} a cada extremo de la curva.
+\begin{center}\small\begin{tabular}{@{}lrr@{\hspace{2.2em}}lr@{\hspace{2.2em}}lr@{}}\toprule
+\multicolumn{3}{@{}l}{Inclinación} & \multicolumn{2}{l}{Límite} & \multicolumn{2}{l@{}}{Radio de curva}\\\midrule
+0 a 900 & 0 & \textperthousand{} & 0 a 900 & \SI{50}{\kmh} & 1500 a 2300 & \SI{1100}{m}\\
+900 a 2600 & $+8$ & \textperthousand{} & 900 a 3000 & 100 & 3100 a 3800 & 560\\
+2600 a 4200 & $+13$ & \textperthousand{} & 3000 a 3950 & 70 & 5200 a 6000 & 1300\\
+4200 a 5600 & $-3$ & \textperthousand{} & 3950 a 7500 & 100 & 7600 a 8500 & 900\\
+5600 a 7400 & $-12$ & \textperthousand{} & 7500 a 8650 & 90 & 9900 a 10700 & 1000\\
+7400 a 9400 & $-5$ & \textperthousand{} & 8650 a 12900 & 100 & 11600 a 12200 & 1200\\
+9400 a 11200 & $+6$ & \textperthousand{} & 12900 en adelante & 50 & &\\
+11200 a 12800 & $-4$ & \textperthousand{} & & & &\\ \bottomrule\end{tabular}\end{center}
+Hay siete señales. La entrada del apartadero ($s=\SI{6300}{m}$) está en rojo y abre cuando el tren pasa \SI{14}{s} a menos de \SI{25}{\kmh} en los últimos \SI{450}{m}.
+
+\section{Dinámica longitudinal}
+El tren se trata como una masa única con un grado de libertad; no hay holguras ni muelles de enganche. Las masas remolcadas son $M_r=0$, 420 u 800~t, con 0, 7 o 12 vagones, y la locomotora aporta $M_L=\SI{110}{t}$. Las inercias giratorias se incluyen con $\lambda=\num{1.07}$\E:
+\begin{equation}\lambda\,(M_L+M_r)\,\dot v = F\,r-F_g-\operatorname{sgn}(v)\left(R+F_d+F_a\right),\end{equation}
+con $r\in\{-1,0,1\}$ la posición del inversor, $F$ el esfuerzo de tracción, $F_g$ la componente del peso, $R$ la resistencia al avance, $F_d$ el freno dinámico y $F_a$ el de aire. Fuerzas en kN y masas en t.
+
+\textbf{Gravedad.} La inclinación se mide bajo la locomotora y en dos puntos del tren, a 0,3 y 0,8 de su longitud $L=20+14N$ (m). Así, el paso por un cambio de rasante es gradual:
+\begin{equation}F_g=\frac{g}{1000}\left[M_L\,\bar i(s)+\tfrac{1}{2}M_r\left(\bar i(s-0{,}3L)+\bar i(s-0{,}8L)\right)\right].\end{equation}
+\textbf{Resistencia al avance}\E, con $V$ en km/h y $\kappa$ la curvatura en \si{1/m}. Son expresiones cuadráticas del tipo Davis, más la resistencia de curva $600/\rho$ milésimas:
+\begin{equation}R=\underbrace{\frac{110\cdot16+20V+0{,}55V^2}{1000}}_{\text{locomotora}}+\underbrace{\frac{M_r}{100}\left(2+\frac{V^2}{2400}\right)}_{\text{vagones}}+\underbrace{\frac{600\,g\,(M_L+M_r)\,|\kappa|}{1000}}_{\text{curva}}.\end{equation}
+\textbf{Reposo.} El tren se queda parado si $|v|<\SI{0.02}{m/s}$ y $|Fr-F_g|\leq R+F_a+R_0$, donde $R_0=\num{0.02}M_r$ representa el despegue de los cojinetes (\SI{1}{kN} si va sola)\E.
+
+\section{Cadena de tracción}
+\begin{figure}[ht]\centering\begin{tikzpicture}[node distance=9mm]
+\node[caja](g){Gasóleo\\ \scriptsize $\dot m_c H_i$};\node[caja,right=of g](d){Diésel\\ \scriptsize $P_e,\ n$};\node[caja,right=of d](a){Generador\\ \scriptsize $U,\ 3I$};\node[caja,right=of a](m){6 motores\\ \scriptsize 3 pares de 2 en serie};\node[caja,right=of m](r){Llanta\\ \scriptsize $F,\ v$};
+\draw[fl](g)--(d);\draw[fl](d)--(a);\draw[fl](a)--(m);\draw[fl](m)--(r);
+\node[et,below=8mm of g,text=gr](q){calor y\\ escape};\node[et,below=8mm of d,text=gr](x){auxiliares\\ $P_\mathrm{aux}$};\node[et,below=8mm of a,text=gr](y){$1-\eta_g$};\node[et,below=8mm of m,text=gr](z){efecto Joule\\ $6R_mI^2$};
+\draw[fl](g)--(q);\draw[fl](d)--(x);\draw[fl](a)--(y);\draw[fl](m)--(z);
+\end{tikzpicture}\caption{Cadena de potencia en tracción y sus pérdidas.}\end{figure}
+
+\subsection{Esfuerzo por punto}
+Para cada punto $n$ del acelerador hay un esfuerzo de arranque $F_{0,n}$ y una potencia útil en llanta $P_{0,n}$, leídos de la curva del manual\M:
+\begin{center}\small\begin{tabular}{@{}lrrrrrrrr@{}}\toprule Punto & 1&2&3&4&5&6&7&8\\\midrule
+$F_{0,n}$ (kN) &50&175&255&390&480&480&480&480\\ $P_{0,n}$ (kW) &28&125&278&465&645&840&1010&1190\\ Régimen (\si{\rpm}) &275&355&435&515&595&675&755&835\\\bottomrule\end{tabular}\end{center}
+El esfuerzo pasa con suavidad de estar limitado por la corriente (izquierda) a estarlo por la potencia (derecha):
+\begin{equation}F_n(V)=\frac{f}{\left[1+\left(f/h\right)^{p}\right]^{1/p}},\quad f=F_{0,n}\left(1-0{,}005\min(V,6)\right),\quad h=\frac{3{,}6\,P_{0,n}\,e(V)}{V},\label{eq:fn}\end{equation}
+con $p=\num{2.2}$ para $n<5$ y $p=9$ para $n\geq5$. La función $e(V)$ es el rendimiento relativo, lineal entre los puntos (0; 0,60), (6; 0,66), (10; 0,78), (20; 0,95), (35; 1,00), (90; 1,02) y (130; 0,97)\D. Entre puntos se interpola linealmente.
+\begin{figure}[ht]\centering\begin{tikzpicture}\begin{axis}[height=80mm,xmin=0,xmax=120,ymin=0,ymax=500,xlabel={Velocidad (km/h)},ylabel={Esfuerzo (kN)}]
+\foreach \n in {1,...,7}{\addplot[gr!70] table[x=v,y=n\n]{d/fv.dat};}\addplot[bl,line width=1.4pt] table[x=v,y=n8]{d/fv.dat};
+\addplot[na,dashed,line width=1pt] table[x=v,y=mus]{d/fv.dat};\addplot[na,dotted,line width=1.2pt] table[x=v,y=mull]{d/fv.dat};
+\addplot[ag,line width=1pt] table[x=v,y=r1]{d/fv.dat};\addplot[ag,line width=1pt,dash pattern=on 7pt off 2pt] table[x=v,y=r1i]{d/fv.dat};\addplot[only marks,mark=*,mark size=2.2pt,black] coordinates{(18,231)};
+\node[font=\footnotesize,anchor=west] at (axis cs:19,240){Continuo del manual};\node[font=\footnotesize,text=na,anchor=west] at (axis cs:76,253){Adherencia, seco};\node[font=\footnotesize,text=na,anchor=west] at (axis cs:76,166){Adherencia, mojado};\node[font=\footnotesize,text=ag,anchor=west] at (axis cs:62,119){530 t, 13 \textperthousand{}};\node[font=\footnotesize,text=ag,anchor=west,fill=white,inner sep=1.5pt] at (axis cs:97,62){530 t, llano};
+\end{axis}\end{tikzpicture}\caption{Esfuerzo en llanta de los puntos 1 a 8, límites de adherencia y resistencia del tren de 7 vagones. Donde se cruzan esfuerzo y resistencia, la velocidad se estabiliza.}\end{figure}
+
+\subsection{Punto efectivo}
+La potencia no sigue a la palanca al instante. El punto efectivo $n_e$ depende también del régimen real y de la temperatura:
+\begin{equation}n_e=\operatorname{ramp}\!\left(n_e,\ \min\!\left[n,\ \tfrac{n_d-275}{80}+1{,}25,\ n_T\right],\ r\right),\end{equation}
+donde $n_d$ es el régimen del diésel, $n_T=4$ si el agua pasa de \SI{95}{\celsius} (8 si no) y $r$ vale 0,55 puntos/s al subir y 2,2 al bajar\E. Hay tracción solo si se cumple a la vez:
+\begin{center}\small\begin{tabularx}{\linewidth}{@{}lX@{}}
+Excitación & diésel en marcha, aislamiento en MARCHA, interruptor MARCHA MOTOR, disyuntores CONTROL y CONTROL A.C., relé de tierra repuesto y control neumático armado\\
+Tracción & excitación, interruptor y disyuntor de CAMPO, disyuntor de MÓDULOS, selectora en 1, inversor fuera de NEUTRO y acelerador en 1 o más\end{tabularx}\end{center}
+Con una pareja de motores seccionada, el esfuerzo y la adherencia disponible se multiplican por $4/6$.
+
+\subsection{Magnitudes eléctricas}
+La corriente por motor se obtiene del esfuerzo por motor $k=F/6$ (kN): cerca de la saturación crece de forma lineal, y a alta velocidad la fija la tensión máxima\D:
+\begin{equation}I=\max\left\{\min\left(40k,\ \frac{k}{0{,}065}+170\right),\ \frac{Fv}{0{,}9\cdot3\cdot1{,}25}\right\}\ \text{(A)}.\end{equation}
+La lectura del amperímetro lleva un filtro de primer orden de \SI{0.33}{s}. La tensión del generador se deduce del balance: $U=(Fv+6R_mI^2)/(3I)$, con $R_m=\SI{0.012}{\ohm}$\E.
+
+\section{Adherencia, patinaje y areneros}
+El coeficiente de adherencia sigue la forma de Curtius y Kniffler, reescalada a $\mu_0$ en reposo\E:
+\begin{equation}\mu(V)=\mu_0\,\frac{\dfrac{7{,}5}{V+44}+0{,}161}{0{,}3315}\,k_a,\qquad \mu_0=\begin{cases}0{,}33&\text{seco}\\0{,}21&\text{lluvia}\end{cases},\qquad k_a=\begin{cases}1{,}18&\text{con arena}\\1&\text{sin ella}\end{cases}\end{equation}
+El esfuerzo transmisible es $F_\mathrm{lim}=\mu\,M_L\,g$. Si $F$ lo supera se declara patinaje: durante \SI{1.1}{s} se enciende la luz, actúan los areneros \SI{6}{s} y el esfuerzo se recorta con un factor $c$:
+\begin{equation}c\leftarrow\max\left(0{,}25,\ 0{,}8\,\frac{F_\mathrm{lim}}{F}\right),\qquad \dot c=+0{,}035\ \si{1/s}\ \text{ hasta recuperar } c=1.\end{equation}
+La adherencia también limita el freno de aire de la locomotora, pero no el de los vagones, que se suponen sin bloqueo.
+
+\section{Freno dinámico}
+Con la selectora en B, los motores trabajan como generadores sobre resistencias. El esfuerzo máximo es\M
+\begin{equation}F_{d,\max}(V)=163\cdot\begin{cases}V/35&V<35\\35/V&V\geq35\end{cases}\ \text{(kN)}\end{equation}
+y la palanca lo gradúa: $F_d=F_{d,\max}\,\delta$, con $\delta\to n/8$ a \num{0.35} por segundo\E. Actúa con excitación, campo conectado, seis motores en servicio y \SI{10}{s} de espera tras pasar por OFF\M.
+\begin{figure}[ht]\centering\begin{tikzpicture}\begin{axis}[height=52mm,xmin=0,xmax=120,ymin=0,ymax=180,xlabel={Velocidad (km/h)},ylabel={Esfuerzo (kN)}]
+\addplot[na,line width=1.4pt] table[x=v,y=dyn]{d/fv.dat};\addplot[na!60,line width=1pt] table[x=v,y expr=\thisrow{dyn}/2]{d/fv.dat};\addplot[ma,dashed,line width=1.1pt] table[x=v,y expr=118*\thisrow{kf}]{d/fv.dat};
+\node[font=\footnotesize,text=na,anchor=west] at (axis cs:41,146){Dinámico, punto 8};\node[font=\footnotesize,text=na!80!black,anchor=west] at (axis cs:57,31){Punto 4};\node[font=\footnotesize,text=ma,anchor=west] at (axis cs:82,88){Zapatas de la locomotora};
+\end{axis}\end{tikzpicture}\caption{El dinámico es máximo a 35 km/h y se desvanece al parar, justo cuando las zapatas ganan rozamiento. Por eso se rematan las paradas con aire.}\end{figure}
+
+\section{Freno de aire}
+\begin{figure}[ht]\centering\begin{tikzpicture}[node distance=7mm]
+\node[caja](c){Compresor};\node[caja,right=of c](d){Depósito\\ principal $p_d$};\node[caja,right=of d](e){Equilibrador\\ $p_e$};\node[caja,right=9mm of e](t0){Tubería\\ $p_0$};\node[caja,right=of t0](t1){$p_1$};\node[right=3mm of t1](pp){$\cdots$};\node[caja,right=3mm of pp](tn){$p_N$};
+\node[caja,below=of t0](l){Cilindro\\ locomotora};\node[caja,below=of t1](v1){$c_1$};\node[caja,below=of tn](vn){$c_N$};\node[caja,below=of d](f){Freno directo\\ $p_{dir}$};
+\foreach \a/\b in {c/d,d/e,e/t0,t0/t1,t1/pp,pp/tn,t0/l,t1/v1,tn/vn,d/f,f/l}{\draw[fl](\a)--(\b);}
+\end{tikzpicture}\caption{Circuito neumático. Cada vehículo tiene su presión de tubería $p_i$ y su cilindro $c_i$.}\end{figure}
+
+\subsection{Mando y tubería}
+Presiones en \si{\kgcm}. La palanca del freno automático cambia la presión del equilibrador $p_e$, y un relé la copia en la cabeza de la tubería $p_0$:
+\begin{center}\small\begin{tabular}{@{}llll@{}}\toprule Acción & $\dot p_e$ (\si{\kgcms}) & Límite & \\\midrule Frenar & $-0{,}38$, con primer escalón hasta 4,65 & 3,2 & \E\\ Aflojar & $+0{,}45$ & 5,0 & \E\\ Llenado rápido & $+1{,}3$ & 5,05 & \E\\ Sobrecarga & $+0{,}12$; al soltar cae $0{,}006$ & 5,4 & \E\\ Urgencia & $-2$, y $\dot p_0=-3{,}2$ & 0 & \E\\\bottomrule\end{tabular}\end{center}
+La cabeza baja a 0,55 y sube a \num{0.11} \si{\kgcms} con vagones (\num{0.3} sola; el doble con llenado rápido)\E. Nunca pasa de $p_d-0{,}2$, y cargarla consume aire del depósito.
+
+\textbf{Propagación.} La orden no llega a la vez a todo el tren. La tubería se trata como una cadena de volúmenes unidos por resistencias:
+\begin{equation}\dot p_i=\frac{p_{i-1}-2p_i+p_{i+1}}{\tau},\quad i=1\ldots N,\qquad p_{N+1}\equiv p_N,\qquad \tau=\SI{0.05}{s}\ \E\label{eq:tub}\end{equation}
+Es la versión discreta de una ecuación de difusión: el retraso de la cola crece con $N^2$. Es estable con Euler explícito si $\Delta t/\tau\leq1/2$; aquí vale 0,4. No reproduce el frente de onda acústico de una tubería real ni la acción acelerada de los distribuidores.
+
+\subsection{Distribuidores y cilindros}
+Cada distribuidor compara su tramo con 5 \si{\kgcm} y ordena una presión de cilindro
+\begin{equation}c^\ast(p)=\begin{cases}0&p>4{,}72\\\min\left[3{,}8;\ 2{,}55\,(5-p)\right]&p\leq4{,}72\end{cases}\end{equation}
+En los vagones, $\dot c_i=\left(c^\ast(p_i)-c_i\right)/\tau_c$, con $\tau_c=\SI{7}{s}$ al frenar, \SI{4}{s} en urgencia y \SI{11}{s} al aflojar\E. En la locomotora la presión sube a 1,1 y baja a 0,55 \si{\kgcms}\E. El freno directo actúa solo sobre la locomotora, hasta 3,5 \si{\kgcm}, y su cilindro toma la mayor de las dos presiones.
+
+\subsection{Esfuerzo de frenado}
+El rozamiento de la zapata de fundición cae con la velocidad\E:
+\begin{equation}k_f(V)=0{,}62+0{,}38\,e^{-V/28},\end{equation}
+\begin{equation}F_a=\min\left(118\,\frac{c_L}{3{,}8}k_f,\ \mu M_L g\right)+55\,m+0{,}47\cdot1{,}15\,M_r\,\frac{\bar c}{3{,}8}\,k_f\ \text{(kN)},\end{equation}
+con $\bar c$ la media de los cilindros de los vagones y $m$ el freno de mano (0 o 1).
+\begin{figure}[ht]\centering\begin{tikzpicture}\begin{groupplot}[group style={group size=2 by 1,horizontal sep=15mm},width=.5\linewidth,height=58mm,xlabel={Tiempo (s)},legend style={at={(.98,.6)},anchor=east}]
+\nextgroupplot[title={\small\sffamily Servicio: presiones},xmin=0,xmax=24,ymin=0,ymax=5.4,ylabel={kg/cm$^2$}]\addplot[bl,line width=1.2pt] table[x=t,y=p0]{d/serv.dat};\addlegendentry{Tubería, cabeza}\addplot[bl,dashed,line width=1.2pt] table[x=t,y=p12]{d/serv.dat};\addlegendentry{Tubería, cola}\addplot[ma,line width=1.2pt] table[x=t,y=c0]{d/serv.dat};\addlegendentry{Cilindro, primero}\addplot[ma,dashed,line width=1.2pt] table[x=t,y=c12]{d/serv.dat};\addlegendentry{Cilindro, último}
+\nextgroupplot[title={\small\sffamily Urgencia: presiones},xmin=0,xmax=24,ymin=0,ymax=5.4]\addplot[bl,line width=1.2pt] table[x=t,y=p0]{d/urg.dat};\addplot[bl,dashed,line width=1.2pt] table[x=t,y=p12]{d/urg.dat};\addplot[ma,line width=1.2pt] table[x=t,y=c0]{d/urg.dat};\addplot[ma,dashed,line width=1.2pt] table[x=t,y=c12]{d/urg.dat};
+\end{groupplot}\end{tikzpicture}\caption{Tren de 12 vagones con el freno ordenado en $t=\SI{2}{s}$. La cola baja de 4,7 \si{\kgcm} unos \SI{3}{s} después que la cabeza en servicio y \SI{1.4}{s} después en urgencia.}\end{figure}
+
+\subsection{Compresor}
+El compresor carga por debajo de 8 y descarga por encima de 9,3 \si{\kgcm}. Con \SI{6670}{l/min} a \SI{835}{\rpm}\M{} y un volumen equivalente cercano a \SI{1}{m^3}\E, $\dot p_d=\num{0.106}\,n_d/835$. En ralentí tarda el triple: por eso el manual pide subir el acelerador en vacío para cargar el tren.
+
+\section{Motor diésel y temperatura}
+\subsection{Arranque}
+\begin{figure}[ht]\centering\begin{tikzpicture}[node distance=17mm and 24mm,st/.style={caja,minimum width=25mm,minimum height=10mm}]
+\node[st](off){PARADO};\node[st,right=of off](cr){GIRANDO\\ \scriptsize 95 r.p.m.};\node[st,right=of cr](run){EN MARCHA\\ \scriptsize 275 a 835 r.p.m.};\node[st,below=of cr](stop){PARÁNDOSE\\ \scriptsize $-85$ r.p.m./s};
+\draw[fl](off)to node[et,above]{ARRANQUE\\ en AISLAMIENTO}(cr);\draw[fl](cr)to node[et,above]{3,2 s, cebado\\ y sin disparos}(run);\draw[fl](cr)to[bend left=42] node[et,below]{se suelta}(off);
+\draw[fl](run)|-node[et,pos=.75,below]{PARAR, sin combustible 7 s,\\ protección o cremallera a cero}(stop);\draw[fl](stop)-|node[et,pos=.25,below]{$n_d=0$;\\ se pierde el cebado}(off);
+\end{tikzpicture}\caption{Estados del motor diésel.}\end{figure}
+El cebado dura \SI{6}{s}\E. Los motores de arranque admiten \SI{15}{s} seguidos\M; si se agotan, quedan bloqueados \SI{2}{min}. Girar exige batería, disyuntores CONTROL y CONTROL LOCAL y el conmutador en ARRANQUE-AISLAMIENTO.
+
+\subsection{Régimen y cremalleras}
+La consigna es $n^\ast=275+80\,(n-1)$ para $n\geq1$, \SI{435}{\rpm} en freno dinámico y \num{275} en ralentí o sin excitación. El motor sube a 48 y baja a \SI{62}{\rpm} por segundo\E. La palanca de cremalleras, en la mano, abre la inyección por encima del regulador: $n^\ast_c=275+560x+1400\max(0,\,x-0{,}93)$, con $x\in[0,1]$. Por encima de \SI{905}{\rpm} salta la protección de sobrevelocidad\E.
+
+\subsection{Agua de refrigeración}
+\begin{equation}\dot T=\frac{T_\infty-T}{\tau_T},\qquad T_\infty=62+20\,\frac{n_e}{8},\qquad \tau_T=\begin{cases}\SI{260}{s}&T<55\\\SI{160}{s}&55\leq T\leq84\\\SI{60}{s}&T>84\end{cases}\ \E\end{equation}
+Con el ventilador averiado, $T_\infty=\SI{118}{\celsius}$ por encima del punto 3 y \SI{68}{\celsius} hasta él, con $\tau_T=\SI{55}{s}$. A \SI{95}{\celsius} se enciende MOTOR CALIENTE y se limita la potencia; a \SI{104}{\celsius} el motor se para.
+
+\section{Consumo, energía e indicadores}
+\subsection{Gasóleo}
+Se usa la recta de Willans: el gasto es proporcional a la potencia en el eje más la que el motor consume en moverse a sí mismo.
+\begin{equation}\dot m_c=b_i\left[P_e+P_{r}\left(\frac{n_d}{835}\right)^{1{,}5}\right],\qquad b_i=\SI{0.205}{kg/kWh},\quad P_{r}=\SI{300}{kW}\ \E\end{equation}
+La potencia en el eje reúne generador y auxiliares:
+\begin{equation}P_e=\frac{Fv+6R_mI^2}{\eta_g}+79\left(\frac{n_d}{835}\right)^3+35\,\frac{n_d}{835}\,\chi_c\ \text{(kW)},\qquad \eta_g=0{,}90\ \E,\end{equation}
+donde \SI{79}{kW} es la diferencia entre potencia bruta y de tracción (107 CV)\D{} y $\chi_c$ vale 1 si el compresor carga. Densidad \SI{0.845}{kg/l} y poder calorífico \SI{42.7}{MJ/kg}.
+\begin{center}\small\begin{tabular}{@{}lrrrrr@{}}\toprule Punto & Régimen & $P_e$ (kW) & Gasto (l/h) & g/kWh en el eje & g/kWh en llanta\\\midrule Ralentí & 275 & 3 & 14,4 & -- & --\\ 1 & 275 & 34 & 22,0 & 547 & 663\\ 2 & 355 & 146 & 55,5 & 322 & 375\\ 3 & 435 & 322 & 105 & 277 & 321\\ 4 & 515 & 540 & 166 & 260 & 303\\ 5 & 595 & 755 & 227 & 254 & 297\\ 6 & 675 & 987 & 292 & 250 & 294\\ 7 & 755 & 1196 & 353 & 249 & 295\\ 8 & 835 & 1419 & 417 & 248 & 296\\\bottomrule\end{tabular}\\[1mm]{\footnotesize Régimen permanente a 40 km/h, con el compresor en descarga.}\end{center}
+Como contraste, una tabla publicada en un foro ferroviario para la GP16, con motor 16-567C, da 434, 323, 255 y \SI{192}{l/h} en los puntos 8 a 5.\footnote{\url{https://railroad.net/post427897.html}. Valores originales: 114,6; 85,3; 67,3 y 50,8 galones por hora. No es la misma locomotora ni el mismo motor.} El modelo queda un 4~\% por debajo en el punto 8 y entre un 9 y un 18~\% por encima en los intermedios. Es un ajuste de orden de magnitud, no una calibración.
+
+\subsection{Balance de energía}
+Durante el viaje se integran por separado el trabajo de tracción y sus destinos:
+\begin{equation}\underbrace{\int Fv\,dt}_{\text{tracción}}=\underbrace{\int Rv\,dt}_{\text{rodadura y res. aerodinámica}}+\underbrace{\int F_dv\,dt}_{\text{dinámico}}+\underbrace{\int F_av\,dt}_{\text{zapatas}}+\underbrace{\int F_gv\,dt+\tfrac12\lambda Mv^2}_{\text{energía cinética y potencial}}.\label{eq:bal}\end{equation}
+Las potencias se evalúan con la velocidad media del paso, $(v_k+v_{k+1})/2$. Con esa elección el balance discreto se cierra de forma exacta, salvo redondeo y paradas (sección~\ref{sec:ver}).
+
+\subsection{Indicadores de conducción}
+\begin{description}
+\item[Gasto específico] litros por cada \num{1000} toneladas-kilómetro brutas, locomotora incluida: $L/(M\,d)$. Permite comparar trenes distintos.
+\item[Índice] $100\,L_\mathrm{ref}(s)/L(s)$, donde $L_\mathrm{ref}$ es el gasto del piloto automático con el mismo tren, sin averías, en el mismo punto kilométrico. Por encima de 100 se gasta menos que él. Se tabula cada \SI{250}{m} y se muestra junto a la diferencia de tiempo, porque ir más despacio siempre ahorra.
+\item[Reparto de la energía] los términos de la ecuación~\eqref{eq:bal}, en porcentaje. Lo que va a zapatas y resistencias es energía que se pagó en gasóleo: se reduce anticipando y dejando rodar.
+\end{description}
+Los contadores empiezan cuando el tren se mueve por primera vez, así que el gasto de la preparación no cuenta.
+
+\section{Lógica de mando y enclavamientos}
+\begin{center}\small\begin{tabularx}{\linewidth}{@{}lX@{}}\toprule Mando & Condición\\\midrule
+Acelerador & Con la selectora en OFF solo admite RALENTÍ y PARAR. En B se mueve de medio en medio punto.\\
+Inversor & No se mueve con la selectora en B ni con el acelerador abierto. Con el tren en marcha (más de \SI{0.5}{\kmh}), solo a NEUTRO.\\
+Selectora & No cambia con el acelerador abierto. A B solo con el inversor fuera de NEUTRO, y con efecto tras \SI{10}{s} en OFF.\\
+Selector de motores & Solo con el aislamiento en ARRANQUE-AISLAMIENTO.\\
+Relé de tierra & Se repone pasados \SI{10}{s} de su actuación. A la tercera, el manual manda aislar la unidad.\\\bottomrule\end{tabularx}\end{center}
+Las condiciones proceden del manual\M.
+
+\subsection{Control neumático}
+Todo frenado de urgencia abre el control neumático y corta la tracción. Se repone en orden:
+\begin{center}\begin{tikzpicture}[node distance=10mm]\node[caja](a){Abierto};\node[caja,right=30mm of a](b){Armado};\node[caja,right=30mm of b](c){Repuesto};\draw[fl](a)--node[et,above]{sin urgencia, ralentí,\\ inversor en NEUTRO}(b);\draw[fl](b)--node[et,above]{inversor en\\ marcha}(c);\draw[fl](c)to[bend left=22]node[et,below]{urgencia: ASFA, hombre muerto, seta o válvula de socorro}(a);\end{tikzpicture}\end{center}
+
+\section{Seguridad: hombre muerto y ASFA}
+\textbf{Hombre muerto.} Vigila con el inversor en marcha y más de \SI{2}{\kmh}. A los \SI{30}{s} sin soltar y volver a pisar\M{} suena el aviso; \SI{2.5}{s} después\E, frenado de urgencia.
+
+\textbf{ASFA analógico.} Hay dos balizas por señal, la previa a \SI{300}{m} y la de señal a \SI{3}{m}. Se leen si hay baja tensión y la llave está conectada.
+\begin{center}\small\begin{tabularx}{\linewidth}{@{}llX@{}}\toprule Señal & Baliza & Efecto\\\midrule
+Vía libre & L3 & Luz verde \SI{4}{s}. Sin acción.\\
+Anuncio de parada & L1 & Pitido. Hay que reconocer en \SI{3}{s} o frena de urgencia.\\
+Parada, previa & L7 & Urgencia si se pasa a más de \SI{60}{\kmh}.\\
+Parada, en la señal & L8 & Urgencia siempre, salvo rebase autorizado (llave, \SI{10}{s}).\\\bottomrule\end{tabularx}\end{center}
+Tras un frenado, el rearme exige reconocer la alarma y bajar de \SI{5}{\kmh}. Es una versión reducida del sistema: no incluye controles de velocidad progresivos ni las variantes modernas.
+
+\section{Averías}
+En modo aleatorio, la primera avería llega tras 90 a \SI{180}{s} de tracción por encima de \SI{10}{\kmh}, y las siguientes, 100 a \SI{220}{s} después. Los síntomas y remedios siguen la tabla de localización del manual\M; los tiempos son estimados\E.
+\begin{center}\small\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{27mm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}\toprule Avería & Qué hace en el modelo & Cómo se resuelve\\\midrule
+Relé de tierra & Corta la excitación & Esperar \SI{10}{s} y reponer\\
+Disyuntor & Abre CONTROL A.C., MÓDULOS, CAMPO o CONTROL. Con CONTROL, el motor se para a los \SI{7}{s} & Rearmarlo y, si hace falta, arrancar\\
+Motor caliente & $T_\infty$ sube a \SI{118}{\celsius} & Punto 3 o menos hasta bajar de \SI{84}{\celsius}\\
+Bajo nivel de agua, baja presión de aceite & Paran el diésel y bloquean el arranque & Detener el tren, rearmar junto al motor, cebar y arrancar\\
+Motor de tracción & El relé de tierra vuelve a actuar tras \SI{7}{s} con más de \SI{120}{A} & Seccionar la pareja. Quedan cuatro motores y ningún freno dinámico\\
+Panel de freno & El disyuntor FRENO salta a los \SI{1.5}{s} de rearmarlo & Freno de AUXILIO con la palanca del directo\\
+Freno dinámico & AVISO FRENO; a los \SI{6}{s} se desconecta & Bajar al punto 3 o menos\\
+Sobrevelocidad & Corta la inyección & Armar la palanca y arrancar\\\bottomrule\end{tabularx}\end{center}
+
+\section{Piloto automático}
+El piloto no altera la física. Lee lo que vería un maquinista (más el perfil, que uno real conoce) y acciona los mismos mandos, uno cada vez y con sus enclavamientos.
+\begin{figure}[ht]\centering\begin{tikzpicture}[node distance=9mm]
+\node[caja](o){Restricciones\\ \scriptsize límites, señales, parada};\node[caja,right=of o](v){Velocidad\\ objetivo $V^\ast$};\node[caja,right=of v](a){Fuerza\\ necesaria $F^\ast$};\node[caja,right=of a](r){Régimen\\ \scriptsize tira o frena};\node[caja,right=of r](m){Mandos};\node[caja,below=9mm of a](p){Averías y vigilancia\\ \scriptsize prioridad sobre la marcha};
+\draw[fl](o)--(v);\draw[fl](v)--(a);\draw[fl](a)--(r);\draw[fl](r)--(m);\draw[fl](p)-|(m);\draw[fl](m.north)--++(0,5mm)-|node[et,pos=.25,above]{tren: $s$, $v$, presiones}(v.north);
+\end{tikzpicture}\caption{Lazo de control del piloto automático.}\end{figure}
+
+\textbf{Velocidad objetivo.} Es la menor de las curvas de frenado hacia cada restricción $j$, a distancia $d_j$ y con velocidad $V_j$ (km/h):
+\begin{equation}V^\ast=\min_j\sqrt{V_j^2+2\cdot3{,}6^2\,b_j\,d_j},\qquad b=\SI{0.20}{m/s^2}\text{ en límites},\quad \SI{0.16}{m/s^2}\text{ en paradas}.\end{equation}
+Guarda \SI{4}{\kmh} de margen con el límite y \SI{40}{m} de adelanto.
+
+\textbf{Fuerza necesaria.} Con $\epsilon=V^\ast-V$, la aceleración deseada es proporcional al error, con acción anticipativa cuando la curva de frenado manda:
+\begin{equation}a^\ast=\sat{-0{,}5}{0{,}3}{\frac{\epsilon}{3{,}6\,T}},\quad T=\begin{cases}\SI{9}{s}&\epsilon\geq0\\\SI{5}{s}&\epsilon<0\end{cases},\qquad F^\ast=\lambda Ma^\ast+F_g+R.\end{equation}
+Es un control por dinámica inversa: como conoce $F_g$ y $R$, no necesita término integral. $F^\ast$ pasa por un filtro de primer orden de \SI{0.8}{s}.
+
+\textbf{Régimen}, con histéresis de \SI{14}{kN} para no alternar entre tracción y freno:
+\begin{itemize}
+\item \emph{Tira}: el menor punto $n$ con $F_n(V)\geq F^\ast$, sin saltos de punto en menos de \SI{5}{s}. Si las ruedas patinan, quita uno.
+\item \emph{Frena}: primero el dinámico por encima de \SI{16}{\kmh}, en pasos de medio punto. Lo que falta, $F^\ast-F_d$, se convierte en presión de cilindro y de ahí en presión de tubería, $p_e=5-c/2{,}55$. Remata la parada con aire y freno directo.
+\end{itemize}
+\textbf{Averías.} En cada instante, una lista ordenada por urgencia decide la acción siguiente: urgencias, diésel parado, disyuntores, freno, motores de tracción, relé de tierra y preparación. Cada acción espera a que la cámara llegue al mando y a que dé tiempo a leer la explicación.
+
+\section{Verificación}\label{sec:ver}
+\textbf{Frente al manual.} El modelo no se ha ajustado a estos valores; son una comprobación independiente de la lectura de las curvas.
+\begin{center}\small\begin{tabular}{@{}lrrr@{}}\toprule Magnitud & Manual & Modelo & Diferencia\\\midrule Esfuerzo a \SI{18}{\kmh}, punto 8 & \SI{231}{kN} & \SI{218}{kN} & $-5{,}6$~\%\\ Freno dinámico máximo & \SI{163}{kN} & \SI{163}{kN} & impuesto\\ Potencia en el eje, punto 8 & \SI{1454}{kW} & \SI{1420}{kW} & $-2{,}4$~\%\\\bottomrule\end{tabular}\end{center}
+
+\textbf{Balance de energía.} Viajes completos del piloto automático, sin averías y con carril seco:
+\begin{center}\small\begin{tabular}{@{}lrrr@{}}\toprule & Sola & 7 vagones & 12 vagones\\\midrule Tiempo en movimiento & 13 min 16 s & 14 min 55 s & 17 min 25 s\\ Gasóleo (l) & 21,0 & 63,8 & 89,7\\ Litros por \num{1000} t\,km & 13,9 & 8,8 & 7,2\\ Trabajo de tracción (kWh) & 50,4 & 175,7 & 251,0\\ \quad rodadura y res. aerodinámica & 25,2 & 87,6 & 134,8\\ \quad freno dinámico & 15,5 & 30,8 & 20,2\\ \quad zapatas & 8,9 & 52,9 & 88,6\\ \quad desnivel & 0,9 & 4,3 & 7,4\\ Rendimiento del gasóleo a la llanta & 23,9~\% & 27,5~\% & 27,9~\%\\ \bottomrule\end{tabular}\end{center}
+El error de cierre de la ecuación~\eqref{eq:bal} es inferior a \SI{0.0001}{kWh} en los tres casos.
+
+\textbf{Paso de tiempo.} Con el tren de 7 vagones, reducir $\Delta t$ de \num{0.02} a \SI{0.005}{s} cambia el tiempo de viaje en \SI{0.04}{s}, el gasóleo un 0,2~\% y el punto de parada en \SI{0.2}{m}.
+
+\textbf{Velocidad de equilibrio y distancia de urgencia.} La primera es la que se alcanza en el punto 8 en una rampa indefinida; la segunda, en llano y con carril seco.
+\begin{center}\small\begin{tabular}{@{}lrrrrrr@{}}\toprule & \multicolumn{3}{c}{Equilibrio, punto 8 (km/h)} & \multicolumn{3}{c@{}}{Parada de urgencia (m)}\\ Tren & llano & 8 \textperthousand{} & 13 \textperthousand{} & desde 50 & desde 80 & desde 100\\\midrule Sola & máx. & máx. & máx. & 148 & 374 & 579\\ 7 vagones, 530 t & 108 & 68 & 51 & 248 & 617 & 947\\ 12 vagones, 910 t & 88 & 44 & 31 & 272 & 670 & 1025\\\bottomrule\end{tabular}\end{center}
+
+\textbf{Conducción.} El piloto completó el viaje con cada avería, con los tres trenes y con lluvia, sin urgencias, sin rebasar límites y parando a menos de \SI{12}{m} del punto.
+\begin{figure}[ht]\centering\begin{tikzpicture}\begin{groupplot}[group style={group size=1 by 3,vertical sep=4mm,xticklabels at=edge bottom},width=.95\linewidth,height=39mm,xmin=0,xmax=14.1]
+\nextgroupplot[ylabel={Esfuerzo (kN)},ymin=-430,ymax=330,legend columns=3,legend pos=north east]\addplot[bl,line width=.9pt] table[x=s,y=F]{d/v2.dat};\addlegendentry{Tracción}\addplot[na,line width=.9pt] table[x=s,y expr=-\thisrow{Fd}]{d/v2.dat};\addlegendentry{Dinámico}\addplot[ma,line width=.9pt] table[x=s,y expr=-\thisrow{Fa}]{d/v2.dat};\addlegendentry{Zapatas}
+\nextgroupplot[ylabel={Tubería (kg/cm$^2$)},ymin=3.2,ymax=5.2]\addplot[gr,line width=.9pt] table[x=s,y=tfa]{d/v2.dat};
+\nextgroupplot[ylabel={Gasóleo (l)},xlabel={Posición $s$ (km)},ymin=0,ymax=100]\addplot[am,line width=1.2pt] table[x=s,y=L]{d/v2.dat};
+\end{groupplot}\end{tikzpicture}\caption{Viaje del piloto con 12 vagones. Los primeros \SI{5}{km}, con las rampas de 8 y 13 milésimas, se llevan casi el 60~\% del gasóleo.}\end{figure}
+
+\section{Limitaciones}
+\begin{itemize}
+\item El tren es una masa puntual: no hay esfuerzos en los enganches ni tirones, y las consecuencias de una mala frenada quedan suavizadas.
+\item La adherencia es uniforme y no hay transferencia de peso entre ejes. Las ruedas no se bloquean al frenar.
+\item La lluvia reduce la adherencia, pero no el rozamiento de las zapatas. Con el freno de los vagones sin límite de adherencia, la distancia de urgencia sale igual en seco y en mojado; en la realidad no lo sería.
+\item Las constantes eléctricas y térmicas son globales. No hay transiciones serie-paralelo ni campo debilitado explícitos: van incluidos en la curva de esfuerzo.
+\item El consumo no distingue temperatura, estado del motor ni transitorios.
+\item No se modelan el freno de vacío ni el ASFA digital.
+\end{itemize}
+
+\appendix
+\section{Datos que guarda el simulador}
+El botón «Guardar datos (CSV)» exporta una fila por segundo de simulación, con separador de punto y coma y coma decimal. Las mismas magnitudes se pueden dibujar en la pestaña «Gráficas», por posición o por tiempo. Columnas:
+\begin{center}\small\begin{tabularx}{\linewidth}{@{}>{\ttfamily}lX@{}}\toprule \normalfont Columna & Contenido\\\midrule
+t\_s, pk\_m & Tiempo y posición\\ v\_kmh, limite\_kmh, a\_ms2 & Velocidad, límite y aceleración\\ rampa\_milesimas & Inclinación bajo la locomotora\\ punto, selectora, rpm & Acelerador, selectora ($-1$ B, 0 OFF, 1) y régimen\\ esfuerzo\_kN & Tracción en llanta, $F$\\ freno\_dinamico\_kN, freno\_aire\_kN & $F_d$ y $F_a$\\ resistencia\_kN, fuerza\_rampa\_kN & $R$ y $F_g$\\ corriente\_A, tension\_V & Corriente por motor y tensión del generador\\ tuberia\_cabeza\_kgcm2, tuberia\_cola\_kgcm2 & $p_0$ y $p_N$\\ cilindro\_loco\_kgcm2, cilindro\_vagones\_kgcm2 & Cilindro de la locomotora y media de los vagones\\ deposito\_kgcm2 & Depósito principal\\ potencia\_llanta\_kW, potencia\_eje\_kW & $Fv$ y $P_e$\\ consumo\_lh, gasoleo\_viaje\_l & Gasto instantáneo y acumulado\\ temperatura\_C, senal & Agua del motor y próxima señal (V, A, R)\\ e\_traccion\_kWh, e\_dinamico\_kWh, e\_zapatas\_kWh & Energías acumuladas de tracción y freno\\ e\_rodadura\_aerodinamica\_kWh & Energía acumulada de $R$\\ e\_potencial\_kWh, e\_cinetica\_kWh & Energía potencial y cinética del tren\\\bottomrule\end{tabularx}\end{center}
+\needspace{45mm}
+\section{Ideas para usarlo en clase}
+\begin{itemize}
+\item Ajustar $R(V)$ con los tramos a la deriva del CSV y compararla con la expresión del modelo.
+\item Repetir el viaje con dos estilos de conducción y explicar la diferencia de gasto con el balance de energía.
+\item Calcular la velocidad de equilibrio en la rampa de 13 milésimas y comprobarla en marcha.
+\item Medir el retraso de la cola al frenar con 7 y 12 vagones y discutir si crece como $N^2$.
+\item Comprobar el cierre del balance integrando el CSV y valorar el error de muestrear cada segundo.
+\end{itemize}
+\section*{Fuentes}\addcontentsline{toc}{section}{Fuentes}
+\begin{itemize}
+\item MACOSA. \emph{Manual del Maquinista}, locomotora diésel-eléctrica J16CW/AC, serie 319-200. Julio de 1984.
+\item Tabla de consumo de motores EMD 567 y 645 citada en \url{https://railroad.net/post427897.html} (consulta de diciembre de 2026).
+\item Expresiones de uso general en ingeniería ferroviaria: resistencia de Davis, adherencia de Curtius y Kniffler y recta de Willans, con coeficientes propios.
+\end{itemize}
+\end{document}

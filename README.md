@@ -35,11 +35,24 @@ Todos los mandos de la cabina se pulsan o se arrastran. Con teclado:
 | Vistas | 1 a 8 |
 | Pasillo, motor | 9 / 0 |
 | Palanca de cremalleras, junto al motor (mantener) | K |
+| Panel «Por dentro» | I |
 | Pausa | P |
 
 ## Arranque del motor
 
 En la portada hay tres opciones: motor en marcha, arranque manual en frío, y arranque automático en el propio motor. En esta última la cámara recorre la sala de máquinas, arranca el diésel con el orden del manual y vuelve al asiento. Antes se ve la locomotora por fuera, se retiran los calces, se purgan los depósitos de aire, se sube por el estribo a la cabina y se suelta el freno de mano; después se carga el freno del tren. Dura casi dos minutos y se puede saltar.
+
+## Piloto automático
+
+En «Conducción», elige «Piloto automático» y el tren hace solo el viaje hasta Las Heras. Explica cada maniobra, señala el mando que toca y resuelve las averías si están activadas. Se puede mirar alrededor, cambiar de vista, acelerar el viaje (×2, ×4) y tomar el mando en cualquier momento. Para devolvérselo, pausa y «Ceder el mando al piloto».
+
+## Panel «Por dentro»
+
+Durante el viaje, el botón «Por dentro» o la tecla I abre un panel con seis apartados: por dónde va la potencia, el freno de aire vehículo a vehículo, el punto de trabajo sobre las curvas de esfuerzo y velocidad, el registro del viaje, el consumo y las gráficas de las magnitudes que elijas, por posición o por tiempo. El índice de consumo compara tu gasóleo con el del piloto automático en el mismo punto (100 es igual; más de 100, menos gasto). «Guardar datos (CSV)» exporta una fila por segundo.
+
+## Modelo
+
+`modelo-319-200.pdf` describe todas las ecuaciones, parámetros y lógica, e indica qué procede del manual y qué es estimación. Se abre también desde la portada. Su fuente en LaTeX está en `modelo-latex/` (`pdflatex modelo-319-200.tex`).
 
 ## Averías
 
@@ -53,6 +66,10 @@ En Ajustes, «Averías» permite que salgan al azar durante el viaje o practicar
 | `sim.js` | Física del tren, motor, frenos y ASFA |
 | `cab.js` | Modelo 3D de la cabina |
 | `maq.js` | Sala de máquinas: pasillo, compresor, generador y motor |
+| `piloto.js` | Piloto automático: conducción, averías y explicaciones |
+| `panel.js` | Panel «Por dentro»: esquemas, gráficas, consumo y CSV |
+| `modelo-319-200.pdf` | Descripción completa del modelo |
+| `modelo-latex/` | Fuente del documento y datos de sus figuras |
 | `ext.js` | Planos exteriores: material, suelo, calces y purgas |
 | `loco.js` | Malla exterior de la locomotora, comprimida (modelo propio) |
 | `world.js` | Línea, señales y paisaje |
