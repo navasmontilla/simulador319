@@ -63,7 +63,9 @@ class Sim {
     this.trpA = false; this.trpO = false; this.trpS = false;                    // disparos: bajo nivel de agua, baja presión de aceite, sobrevelocidad
     this.fault = null; this.bag = []; this.wt = 0; this.nextFault = this.o.faults === 'azar' ? 90 + Math.random() * 90 : 12; this.avT = 0; this.avCut = false;
     this.ev = []; this.dTfa = 0; this.over = 0; this.done = null; this.stats = { over: 0, max: 0, emer: 0 }; this.openT = 0;
-    this.pw = new Array(this.o.wagons + 1).fill(this.tfa); this.cw = new Array(this.o.wagons).fill(this.bcT);   // presión de la tubería y de los cilindros, vehículo a vehículo
+    this.pw = new Array(this.o.wagons + 1).fill(this.tfa); this.cw = new Array(this.o.wagons).fill(this.bcT);
+    /* Primer vagón, distribuidor Charmilles. mal = se agarra tras cada frenado; iso = llave en aislado; cd = depósito de control; T = llanta */
+    this.vg = this.o.wagons ? { mal: 0, lat: 0, iso: 0, cd: 5, T: 20, sop: 0, test: null, n: 0, ok: 0, insp: 0, tir: 0, afl: 0, visto: 0, fuera: 0 } : null;   // presión de la tubería y de los cilindros, vehículo a vehículo
     this.lh = 0; this.litros = 0; this.pot = { gas: 0, freno: 0, aux: 0, gen: 0, joule: 0, rueda: 0, dyn: 0, aire: 0, res: 0, V: 0, I: 0 };
     this.vj = null;                                                             // contadores del viaje, desde que el tren se mueve
   }
@@ -135,6 +137,7 @@ class Sim {
     else if (k === 'aceite') { this.trpO = true; this.stopEngine('El diésel se para: baja presión de aceite de engrase.'); }
     else if (k === 'motor') { F.m = 1 + Math.random() * 6 | 0; F.p = (F.m - 1) % 3 + 1; this.ground(); }
     else if (k === 'freno') { this.brk.freno = false; this.emit('clack'); }
+    else if (k === 'vagon') { const G = this.vg; Object.assign(G, { mal: 1, lat: 1, n: 0, ok: 0, insp: 0, tir: 0, afl: 0, visto: 0, dip: 0, mira: 0, T: Math.max(G.T, 90) }); this.cw[0] = Math.max(this.cw[0], 2.4); /* cuando se nota, ya lleva un rato arrastrando [est] */ }
     else if (k === 'caliente') this.msg('La temperatura del agua sube demasiado: un ventilador del radiador no arranca.', 1);
   }
   ground() { this.gr = this.t; this.grN++; if (this.fault) this.fault.n++; this.emit('clack'); this.msg('Relé de tierra: sin potencia.', 1); }
@@ -147,7 +150,7 @@ class Sim {
       if (o === 'avfreno') { if (braking && this.dyn > .35) this.wt += dt; if (this.wt > 5) { this.wt = -1e9; this.startFault('avfreno'); } return; }
       if (this.vk > 10 && this.nEff > .5) this.wt += dt; if (this.wt < this.nextFault) return;
       if (o !== 'azar') { this.startFault(o); return; }
-      if (!this.bag.length) this.bag = ['tierra', 'disy', 'caliente', 'agua', 'aceite', 'motor', 'freno'].filter(k => !(k === 'motor' && this.mot) && !(k === 'freno' && this.auxilio)).sort(() => Math.random() - .5);
+      if (!this.bag.length) this.bag = ['tierra', 'disy', 'caliente', 'agua', 'aceite', 'motor', 'freno', 'vagon'].filter(k => !(k === 'motor' && this.mot) && !(k === 'freno' && this.auxilio) && !(k === 'vagon' && (!this.vg || this.vg.iso || this.s > 11500))).sort(() => Math.random() - .5);
       this.startFault(this.bag.pop()); return;
     }
     const k = F.k;
@@ -159,6 +162,7 @@ class Sim {
       if (this.mot === F.p && this.aisl === 1 && this.gr === false) { this.endFault('Pareja averiada fuera de servicio. Sigues con cuatro motores, menos tiro y sin freno dinámico.'); return; }
       if (this.gr === false && this.mot !== F.p && Math.abs(this.amps0) > 120) { F.w = (F.w || 0) + dt; if (F.w > 7) { F.w = 0; this.ground(); } }
     }
+    else if (k === 'vagon') { const G = this.vg; if (this.tfa < 4.65) G.dip = 1; else if (G.dip && this.tfa > 4.85 && this.vk > 3) G.afl = 1; if (G.iso && G.ok && G.insp && G.cd < .3) { G.mal = 0; this.endFault('Primer vagón aislado y comprobado. Sigues con un 9 % menos de freno: máximo 80 km/h.'); } }
     else if (k === 'freno') { if (this.brk.freno) { F.w = (F.w || 0) + dt; if (F.w > 1.5) { F.w = 0; F.n++; this.brk.freno = false; this.emit('clack'); this.msg('El disyuntor FRENO vuelve a saltar: el panel de freno está averiado.', 1); } } if (this.auxilio) this.endFault('Freno de auxilio en servicio: la palanca del freno directo manda ahora en locomotora y tren. Actúa sin graduación, así que con tiento.'); }
     else if (k === 'avfreno') { this.avT += dt; if (this.sel !== -1 || this.thr <= 3) { this.avT = 0; this.endFault('Esfuerzo de frenado corregido: se apaga AVISO FRENO.'); } else if (this.avT > 6 && !this.avCut) { this.avCut = true; this.msg('Freno dinámico desconectado por sobreintensidad.', 1); } }
   }
@@ -167,6 +171,7 @@ class Sim {
     const F = this.fault; if (!F) return null; const k = F.k, stop = () => this.vk > 3 ? ['El diésel está parado. Detén el tren con el freno: a la sala de máquinas no se va en marcha.', 'freno'] : null;
     const gnd = () => this.t - this.gr < 10 ? ['Relé de tierra: espera 10 s antes de tocar nada.', 'pupitre'] : ['Pulsa REPOS. R. TIERRA en el pupitre.', 'pupitre'];
     if (k === 'tierra') return gnd();
+    if (k === 'vagon') return this.ayudaVagon();
     if (k === 'disy') return ['Ha saltado un disyuntor. Busca en la zona negra del armario el que está en OFF y rearmalo.', 'armario'];
     if (k === 'caliente') return ['Motor caliente: ' + Math.round(this.temp) + ' °C. Baja el acelerador al punto 2 o menos hasta que enfríe; a 104 °C se para.', 'conducir'];
     if (k === 'avfreno') return ['AVISO FRENO: exceso de corriente en el freno dinámico. Retrocede la palanca al punto 3 o menos.', 'combinador'];
@@ -296,7 +301,7 @@ class Sim {
     /* Señal que abre, exceso de velocidad y llegada */
     for (const g of this.signals) if (g.opens && g.a === 'R' && g.s - this.s < 450 && g.s > this.s) { if (vk < 25) this.openT += dt; if (this.openT > 14) { g.a = 'V'; this.msg('La señal de entrada ha abierto: vía libre.'); this.emit('sig'); } }
     this.stats.max = Math.max(this.stats.max, vk);
-    if (vk > LINE.limitAt(this.s) + 4) this.stats.over += dt;
+    if (vk > Math.min(LINE.limitAt(this.s), this.vred) + 4) this.stats.over += dt;
     if (vk > 119.7 && !this.over) { this.over = 1; this.msg('Velocidad máxima de la relación 61:16 superada (119,7 km/h).', 1); } else if (vk < 115) this.over = 0;
     if (!this.done && this.v === 0 && this.s > 13780 && this.s < 14119) { this.done = { err: this.s - LINE.stopB }; this.emit('done'); }
   }
@@ -305,8 +310,35 @@ class Sim {
   tuberia(dt) {
     const p = this.pw, c = this.cw, n = c.length, k = Math.min(.5, dt / TAU), pc = x => x > 4.72 ? 0 : Math.min(3.8, (5 - x) * 2.55), cil = (y, b) => y + (b - y) * dt / (b > y ? (this.emer ? 4 : 7) : 11);
     p[0] = this.tfa; if (!n) { this.bcT = cil(this.bcT, pc(this.tfa)); return; }
-    let a = p[0], m = 0; for (let i = 1; i <= n; i++) { const q = p[i], d = i < n ? p[i + 1] : q; p[i] = q + k * (a - 2 * q + d); a = q; m += c[i - 1] = cil(c[i - 1], pc(p[i])); }
+    let a = p[0], m = 0; for (let i = 1; i <= n; i++) { const q = p[i], d = i < n ? p[i + 1] : q; p[i] = q + k * (a - 2 * q + d); a = q; m += c[i - 1] = i === 1 && this.vg ? this.vagon1(dt, p[1], c[0]) : cil(c[i - 1], pc(p[i])); }
     this.bcT = m / n;
+  }
+  /* Distribuidor del primer vagón: compara el depósito de control con la tubería. Aislado, la tubería no cuenta y frena hasta que se vacía el depósito [est] */
+  vagon1(dt, p, y) {
+    const G = this.vg, V = Math.abs(this.v), tira = this.hold.cadena && V < .1; if (tira && !G.t0) { G.tir++; this.emit('cadena'); } G.t0 = tira;
+    if (tira) G.cd = Math.max(0, G.cd - dt * 1.25); else if (!G.iso && G.cd < p) G.cd += (p - G.cd) * Math.min(1, dt / 1.5);
+    const d = G.iso ? G.cd : G.cd - p; let b = d < .28 ? 0 : Math.min(3.8, d * 2.55); if (!G.iso) { if (tira && d < .28) G.lat = 0; else if (G.mal && b > 1) G.lat = 1; if (G.lat) b = Math.max(b, 3.4); }
+    const y1 = y + (b - y) * dt / (b > y ? (this.emer ? 4 : G.iso ? 2.5 : 7) : tira || d < .28 && (G.iso || G.cd < 4.6) ? 1.6 : 11); G.sop = Math.max(0, y - y1) / dt + (tira && G.cd > .05 ? .5 : 0);
+    const kf = .62 + .38 * Math.exp(-V * 3.6 / 28), P = this.o.tons * .47 * 1.15 / this.cw.length * y1 / 3.8 * kf * V; G.P = P; G.T += (P / 190 - (G.T - 20) / (V > 1 ? 300 : 800)) * dt; G.Tm = Math.max(G.Tm || 20, G.T);
+    const Q = G.test; if (Q) { if (Q.f || Q.t + dt < Q.a || (G.iso || G.cd > 4.9) && this.pw[this.cw.length] > 4.85) Q.t += dt; const f = Q.t < Q.a ? 5 : Q.t < Q.a + 9 ? 4.1 : 5; this.eq += clamp(f - this.eq, -.5 * dt, .5 * dt); if (Q.f === 0 && Q.t >= Q.a) { Q.f = 1; this.msg('Prueba: tu ayudante frena desde la cabina.'); } if (Q.f === 1 && Q.t >= Q.a + 9) { Q.f = 2; Q.c = y1; this.msg('Prueba: ahora afloja. Mira las zapatas.'); } if (Q.f && Q.f < 3) Q.x = Math.max(Q.x || 0, y1);
+      if (Q.t > Q.a + 26) { G.test = null; G.n++; const bien = y1 < .4; G.ok = bien && (G.iso ? Q.x < .4 : !G.mal) ? 1 : 0; G.res = bien ? 1 : 0; this.msg(G.iso ? bien ? 'Prueba correcta: este vagón no frena y los otros ' + (this.cw.length - 1) + ' frenan y aflojan.' : 'El vagón sigue apretado.' : bien ? 'Prueba correcta: el vagón frena y afloja.' : 'Las zapatas no han soltado: el freno se ha vuelto a agarrar.', !bien); } }
+    return y1;
+  }
+  inmovil() { return Math.abs(this.v) < .05 && this.rev === 0 && this.mano > .5; }
+  llaveVagon() { const G = this.vg; if (!G || Math.abs(this.v) > .1 || G.test) return; G.iso ^= 1; G.ok = 0; this.emit('lever'); }
+  pruebaFreno() { const G = this.vg; if (!G || G.test || Math.abs(this.v) > .1) return; if (this.emer) { this.msg('Antes de la prueba, repón en la cabina el frenado de urgencia.', 1); return; } if (!this.inmovil()) { this.msg('Antes de soltar el freno del tren, inmoviliza la locomotora con el freno de mano.', 1); return; } G.test = { t: 0, f: 0, a: 3 }; this.msg('Pides por radio la prueba de freno. Primero se carga la tubería.'); }
+  mirarRueda() { const G = this.vg; if (!G) return; const T = Math.round(G.T / 5) * 5; if (this.cw[0] > .4) { this.msg('Zapatas pegadas a la rueda. Llanta a unos ' + T + ' °C.', 1); return; } G.insp = 1; this.msg('Llanta a unos ' + T + ' °C. ' + ((G.Tm || 20) > 320 ? 'Está azulada por el calor: sin planos ni grietas, pero hay que avisar para que la revisen.' : 'Sin planos, grietas ni aportes de metal: puede seguir.'), (G.Tm || 20) > 320); }
+  get vred() { return this.vg && this.vg.iso ? 80 : 999; }
+  ayudaVagon() {
+    const G = this.vg, c = this.cw[0], V = this.vk, T = Math.round(G.T / 10) * 10;
+    if (this.emer && V > 1) return ['Frenado de urgencia. Espera a que el tren pare.', 'conducir'];
+    if (V > 1) { if (!G.visto) return ['El tren tira mal: pide más potencia que antes para ir igual. Mira el retrovisor.', 'retrovisor']; if (!G.afl) return this.eq > 4.6 && !G.dip ? ['Sale humo del primer vagón: freno agarrado. Prueba a soltarlo desde aquí: mantén FRENAR hasta 4,5.', 'freno'] : ['Ahora mantén AFLOJAR hasta 5, a ver si suelta.', 'freno']; return this.thr > 0 ? ['No suelta. Hay que parar: quita tracción.', 'combinador'] : ['No suelta. Detén el tren con el freno automático, sin urgencia.', 'freno']; }
+    if (this.emer) return this.emer === 'asfa' ? ['El ASFA ha frenado de urgencia: reconoce la alarma y pulsa REARME ASFA.', 'asfa'] : this.emer === 'urg' ? ['Repón la seta de URGENCIA.', 'freno'] : ['Repón el frenado de urgencia: pisa el hombre muerto o cierra la válvula de socorro.', 'conducir'];
+    if (!G.fuera && !(G.ok && G.insp)) { if (this.thr > 0) return ['Acelerador en RALENTÍ.', 'combinador']; if (this.sel) return ['Selectora en OFF.', 'combinador']; if (this.rev) return ['Inversor en NEUTRO.', 'combinador']; if (this.dir < 2.5 && !this.auxilio) return ['Aprieta el freno directo de la locomotora.', 'freno']; if (this.mano < .5) return ['Aprieta el freno de mano.', 'mano']; return ['Tren inmovilizado. Avisas por radio al responsable de circulación. Baja al primer vagón.', G.tir ? 'mandos' : 'bogie']; }
+    if (G.test) return [G.test.f === 0 ? 'Prueba de freno: la tubería se está cargando.' : G.test.f === 1 ? 'El ayudante frena: ' + (G.iso ? 'este vagón no debe moverse.' : 'las zapatas se acercan a la rueda.') : 'El ayudante afloja: mira si las zapatas se separan.', 'rueda'];
+    if (!G.iso) { if (G.n) return ['Se ha vuelto a agarrar: el distribuidor está averiado. Gira la llave a AISLADO.', 'mandos']; return c > .4 ? ['Zapatas apretadas y rueda a unos ' + T + ' °C. Mantén pulsada la CADENILLA para aflojar a mano.', G.fuera > 2.5 || G.tir ? 'mandos' : 'bogie'] : ['Ha soltado. ¿Aguantará? Pide una PRUEBA DE FRENO y mira las zapatas.', 'rueda']; }
+    if (G.cd > .25 || c > .4) return ['Charmilles: al aislarlo se aprieta a fondo. Mantén la CADENILLA hasta vaciar el depósito de control.', 'mandos'];
+    if (!G.ok) return ['Aislado y suelto. Pide otra PRUEBA DE FRENO: este vagón no debe frenar y los demás sí.', 'rueda']; return ['Prueba correcta. Mira la rueda, por si el calor la ha dañado.', 'rueda'];
   }
   /* Contabilidad de potencia, gasóleo y energía. No influye en la marcha */
   energia(dt, v, grade, res, brake, braking) {

@@ -14,7 +14,7 @@ class Piloto {
   habla() { if (this.t < this.capT || !this.cola.length) return; const q = this.cola.shift(); if (this.t - q.h > 25 * (this.k || 1)) return this.habla(); this.pon(q.t, q.o); }
   /* ---------- Velocidad objetivo: la menor de las curvas de frenado hacia cada restricción ---------- */
   objetivo() {
-    const S = this.S, s = S.s, b = .20; let v = Math.min(LINE.limitAt(s) - 4, S.o.tope || 999), por = 'lim', dist = 1e9, vF = v; const cap = (d, vc, k, a = b) => { const x = Math.sqrt(vc * vc + 2 * a * 12.96 * Math.max(0, d)); if (x < v) { v = x; por = k; dist = d; vF = vc; } };
+    const S = this.S, s = S.s, b = .20; let v = Math.min(LINE.limitAt(s) - 4, S.o.tope || 999, S.vred - 4), por = 'lim', dist = 1e9, vF = v; const cap = (d, vc, k, a = b) => { const x = Math.sqrt(vc * vc + 2 * a * 12.96 * Math.max(0, d)); if (x < v) { v = x; por = k; dist = d; vF = vc; } };
     for (const [x, l] of LINE.limits) if (x > s) cap(x - s - 40, l - 4, 'lim'); 
     for (const g of S.signals) if (g.s > s && g.a === 'R' && !(g.s > 14000)) { cap(g.s - 300 - s - 60, 45, 'senal'); cap(g.s - 420 - s, 20, 'senal', .16); cap(g.s - 70 - s, 0, 'senal', .16); }
     if (S.obst && S.obst.en && !S.obst.hit && S.obst.s - s < 620) cap(S.obst.s - s - 27, 0, 'senal', .22);
@@ -42,6 +42,15 @@ class Piloto {
       if (S.emer === 'urg') return P('em3', 'freno', 'Se repone la seta de urgencia.', () => S.toggleUrg(), { sinPot: 1, mano: 'urg' }); if (S.emer === 'soc') return P('em4', 'ayudante', 'Se cierra la válvula de socorro.', () => S.toggleSocorro(), { sinPot: 1, mano: 'socorro' }); return P('em5', 'conducir', 'Se pisa el pedal de hombre muerto para reponerlo.', () => S.deadman(), { sinPot: 1 });
     }
     if (F && F.k === 'caliente') { if (S.temp > 95.2) this.cal = F; if (this.cal !== F) return null; return P('cal', 'pupitre', 'MOTOR CALIENTE: el agua pasa de 95 °C porque un ventilador del radiador no entra. Se baja al punto 3 o menos para que enfríe. Si llegara a 104 °C, el motor se pararía.', null, { mal: 1, maxN: 3 }); }
+    if (F && F.k === 'vagon') {
+      const G = S.vg, c = S.cw[0], o = { mal: 1, para: 1 }; if (S.vk > .3) { if (!G.visto) { if (this.t - (this.tF || 0) < 7) return null; return P('v0', 'retrovisor', 'El tren pierde velocidad con la misma potencia y no hay ninguna luz encendida. Un vistazo al retrovisor: sale humo del primer vagón. Lleva el freno agarrado.', () => { G.visto = 1; }, { mal: 1 }); }
+        if (!G.afl) return G.dip ? P('v2', 'freno', 'Se afloja otra vez hasta 5 kg/cm².', null, { mal: 1, eq: 5 }) : P('v1', 'freno', 'Primero se intenta desde la cabina: un frenado ligero y volver a aflojar, por si el distribuidor suelta.', null, { mal: 1, eq: 4.4 }); return P('v3', 'conducir', 'Sigue frenado. Arrastra unos ' + Math.round(S.o.tons * .47 * 1.15 / S.cw.length * .6 / 5) * 5 + ' kilonewtons y la rueda se calienta, así que hay que parar con freno de servicio y bajar a verlo.', null, o); }
+      if (!G.fuera) { if (S.thr > 0) return P('v4', 'combinador', 'Acelerador a ralentí.', () => S.setThr(0), { ...o, mano: 'thr' }); if (S.sel) return P('v5', 'combinador', 'Selectora en OFF.', () => S.setSel(0), { ...o, mano: 'sel' }); if (S.rev) return P('v6', 'combinador', 'Inversor en NEUTRO.', () => S.setRev(0), { ...o, mano: 'rev' }); if (!S.mano) return P('v7', 'mano', 'Freno de mano apretado: con gente entre los vagones, el tren no puede moverse. Se avisa por radio al responsable de circulación.', () => S.toggleMano(), { ...o, mano: 'mano' }); }
+      if (G.test) return P('vt' + G.n + G.test.f, 'rueda', ['Desde la cabina, el ayudante carga la tubería para la prueba.', G.iso ? 'Frena: los demás vagones aprietan y este no se mueve, porque está aislado.' : 'Frena: las zapatas se acercan a la rueda.', G.iso ? 'Afloja: todo suelto.' : 'Afloja, pero las zapatas no se separan.'][G.test.f], null, o);
+      if (!G.iso) { if (c > .4 && !G.n) return !G.vis ? P('v8', 'bogie', 'Primer vagón. Las zapatas aprietan las ruedas aunque la tubería mande aflojar, y sale humo.', () => { G.vis = 1; }, o) : P('v9', 'mandos', 'Se tira de la cadenilla: vacía el depósito de control y el cilindro suelta su aire.', null, { ...o, h: 'cadena' }); return G.n ? P('v11', 'mandos', 'Se ha vuelto a agarrar: el distribuidor está averiado. Llave de aislamiento, de vertical a horizontal: AISLADO.', () => S.llaveVagon(), { ...o, mano: 'llave' }) : P('v10', 'rueda', 'Zapatas sueltas. Falta saber si aguanta: se pide una prueba de freno.', () => S.pruebaFreno(), o); }
+      if (G.cd > .2 || c > .4) return P('v12', 'mandos', 'Es un distribuidor Charmilles: al aislarlo aprieta a fondo. Hay que tirar de la cadenilla hasta vaciar del todo el depósito de control.', null, { ...o, h: 'cadena' });
+      return !G.ok ? P('v13', 'rueda', 'Aislado y suelto. Segunda prueba de freno.', () => S.pruebaFreno(), o) : P('v14', 'rueda', 'Se revisa la rueda: sin planos ni grietas. Con un vagón menos frenando, se seguirá a 80 km/h como máximo.', () => S.mirarRueda(), o);
+    }
     if (F && F.k === 'avfreno') return P('avf', 'combinador', 'AVISO FRENO parpadea: demasiada corriente en el freno dinámico. Se retrocede la palanca al punto 3 y el resto lo pondrá el freno de aire.', null, { mal: 1, maxD: 2.5 });
     /* Diésel parado */
     if (S.eng !== 'run') {
@@ -77,7 +86,7 @@ class Piloto {
     return null;
   }
   ejecuta(q, dt) {
-    const S = this.S, h = S.hold; h.cebar = h.arrancar = 0; if (!q) { if (this.id) { this.id = ''; this.ui.suelta && this.ui.suelta(); } return; }
+    const S = this.S, h = S.hold; h.cebar = h.arrancar = h.cadena = 0; if (!q) { if (this.id) { this.id = ''; this.ui.suelta && this.ui.suelta(); } return; }
     if (q.id !== this.id) { this.id = q.id; this.tId = this.t; this.hecho = false; this.quieto = 0; this.di(q.t, { ya: 1, mal: q.mal }); this.ui.ver(q.v, 99); }
     if (!this.ui.listo()) return; if (this.quieto <= .4 && this.quieto + dt > .4 && this.ui.senala) this.ui.senala(q.mano || q.h); this.quieto += dt; const lee = q.d || clamp(q.t.length / 38, 1.4, 4.2);
     if (q.h) { if (this.quieto > 1.6) h[q.h] = 1; } else if (q.f && this.quieto > lee && (!this.hecho || this.t - this.hecho > 4)) { this.hecho = this.t; q.f(); if (q.mano) this.usa(q.mano); }
@@ -85,7 +94,8 @@ class Piloto {
   /* ---------- Marcha ---------- */
   conduce(q, dt) {
     const S = this.S, v = S.vk, para = q && (q.para || S.emer), O = this.objetivo(), m = S.mass * 1.07, fz = S.fz || [0, 0, 1], nm = S.mot ? 4 / 6 : 1; let vt = para ? 0 : O.v; const quieta = S.done || v < .6 && S.s > 13780 || para && v < .3;
-    if (S.emer) { this.aThr(0, .3); return; }
+    if (S.vg && S.vg.test) { S.hold.frenar = S.hold.aflojar = 0; return; }
+    if (S.emer) { this.aThr(0, .3); return; } if (q && q.eq) { if (S.thr > 0) this.aThr(0, .4); this.aEq(q.eq); return; }
     if (quieta) { if (S.thr > 0) this.aThr(0, .4); this.aEq(4.1); this.aDir(2.6); this.arr = 0; return; }
     /* Parado y con todo listo: arrancar */
     if (v < .6 && !this.arr && vt > 3) { if (this.t < (this.pausa || 0) || !this.ui.listo()) { this.aDir(2.6); return; } if (q && (q.sinPot || q.v !== 'conducir')) { this.aDir(2.6); return; } this.arr = 1; this.tA = this.t; this.di(S.s < 500 ? 'Todo a punto. Se afloja el freno automático: la tubería sube a 5 kg/cm² y las zapatas de los vagones sueltan.' : 'Se afloja el freno del tren para reanudar la marcha.', { ya: 1, p: 'fre', ver: 'freno', s: 4 }); }
@@ -141,7 +151,7 @@ class Piloto {
   }
   tick(dt) {
     const S = this.S; this.t += dt; const F = S.fault;
-    if (F !== this.F0) { if (F) { this.tF = this.t; this.nF = (this.nF || 0) + 1; } else if (this.F0) { const k = this.F0.k; this.di({ tierra: 'Relé de tierra repuesto y sin nuevas fugas: era un disparo aislado. Vuelve la potencia.', disy: 'Disyuntor rearmado: vuelve la tracción.', caliente: 'El ventilador ha entrado y el agua baja de 84 °C. Ya se puede pedir potencia.', motor: 'Avería aislada. Se sigue con cuatro motores: menos tiro y sin freno dinámico, así que se frenará solo con aire.', freno: 'En AUXILIO se frena sin graduación fina, así que con tiento y antes de lo normal.', avfreno: 'Se apaga AVISO FRENO. En lo que queda de viaje no se pasará de ese punto.' }[k] || 'Motor en marcha y con tensión. Avería resuelta: se reanuda el viaje.', { ya: 1 }); this.pausa = this.t + 4.5; if (S.vk > 2) this.ui.ver('conducir', 1); } this.F0 = F; }
+    if (F !== this.F0) { if (F) { this.tF = this.t; this.nF = (this.nF || 0) + 1; } else if (this.F0) { const k = this.F0.k; this.di({ tierra: 'Relé de tierra repuesto y sin nuevas fugas: era un disparo aislado. Vuelve la potencia.', disy: 'Disyuntor rearmado: vuelve la tracción.', caliente: 'El ventilador ha entrado y el agua baja de 84 °C. Ya se puede pedir potencia.', motor: 'Avería aislada. Se sigue con cuatro motores: menos tiro y sin freno dinámico, así que se frenará solo con aire.', vagon: 'Vagón aislado. Se vuelve a la cabina, se suelta el freno de mano y se reanuda la marcha, a 80 km/h como máximo.', freno: 'En AUXILIO se frena sin graduación fina, así que con tiento y antes de lo normal.', avfreno: 'Se apaga AVISO FRENO. En lo que queda de viaje no se pasará de ese punto.' }[k] || 'Motor en marcha y con tensión. Avería resuelta: se reanuda el viaje.', { ya: 1 }); this.pausa = this.t + 4.5; if (S.vk > 2) this.ui.ver('conducir', 1); } this.F0 = F; }
     /* Vigilancia: pedal y ASFA, siempre por delante de lo demás */
     if (S.o.deadman && (S.dm.t > 22 || S.dm.st)) { S.deadman(); this.usa('hm'); this.di('Pedal de hombre muerto: hay que soltarlo y volver a pisarlo antes de 30 segundos, o el tren frena solo.', { una: 'hm' }); }
     if (S.asfa.ack > 0) { this.ack += dt; if (this.ack > 1.1) { S.asfaAck(); this.usa('asfaack'); this.ack = 0; this.nA = (this.nA || 0) + 1; if (!this.id) this.di(this.nA === 1 ? 'Pitido del ASFA: baliza previa de una señal en anuncio de parada, es decir, la siguiente puede estar en rojo. Hay 3 segundos para pulsar RECONOCIMIENTO.' : this.nA === 2 ? 'Otro pitido, ahora al pie de la propia señal. Se reconoce igual: el sistema comprueba que el maquinista la ha visto.' : 'Anuncio de parada: pitido del ASFA y reconocimiento en menos de 3 segundos.', { ya: 1, ver: 'asfa', s: 5 }); } } else this.ack = 0;

@@ -48,7 +48,7 @@ En «Conducción», elige «Piloto automático» y el tren hace solo el viaje ha
 
 ## Escenarios
 
-En la portada, la pestaña «Escenarios» ofrece 20 ejercicios de 2 a 6 minutos en tres grupos: conducción, seguridad y averías. Se pueden hacer con guía paso a paso o en modo examen, y casi todos se pueden ver antes resueltos por el piloto automático. Al acabar dan una nota y explican por qué se hace así. Las notas se guardan en el navegador.
+En la portada, la pestaña «Escenarios» ofrece 21 ejercicios de 2 a 6 minutos en tres grupos: conducción, seguridad y averías. Se pueden hacer con guía paso a paso o en modo examen, y casi todos se pueden ver antes resueltos por el piloto automático. Al acabar dan una nota y explican por qué se hace así. Las notas se guardan en el navegador.
 
 ## Panel «Por dentro»
 
@@ -76,6 +76,7 @@ En Ajustes, «Averías» permite que salgan al azar durante el viaje o practicar
 | `modelo-319-200.pdf` | Descripción completa del modelo |
 | `modelo-latex/` | Fuente del documento y datos de sus figuras |
 | `ext.js` | Planos exteriores: material, suelo, calces y purgas |
+| `vagon.js` | Primer vagón en detalle: bogies, timonería, distribuidor, llave y cadenilla |
 | `loco.js` | Malla exterior de la locomotora, comprimida (modelo propio) |
 | `world.js` | Línea, señales y paisaje |
 | `post.js` | Iluminación y efectos de imagen |

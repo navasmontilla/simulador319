@@ -70,5 +70,5 @@ function build(o) {   // o: { env, low, at }
     X.cocks.forEach((c, i) => { const t = e.open[i] || 0; c.v += (t - c.v) * Math.min(1, dt * 9); c.h.rotation.x = c.v * 1.45; for (const q of X.jets[i]) { const d = q.userData; d.u += dt * 1.9; if (d.u > 1) { d.u -= 1; d.a = Math.random() * 6.28; } const u = d.u, s = .05 + u * .30; q.scale.set(s, s, 1); q.position.set(Math.cos(d.a) * u * .2, -.11 - Math.min(.4, u * .8), Math.sin(d.a) * u * .2); q.material.opacity = c.v * .85 * (1 - u * u) * (night > .5 ? .5 : 1); } }); };
   return X;
 }
-root.EXT = { build, load };
+root.EXT = { build, load, material, noiseTex, PAL, lin };
 })(self);

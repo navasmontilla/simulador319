@@ -275,11 +275,23 @@ Motor caliente & $T_\infty$ sube a \SI{118}{\celsius} & Punto 3 o menos hasta ba
 Bajo nivel de agua, baja presión de aceite & Paran el diésel y bloquean el arranque & Detener el tren, rearmar junto al motor, cebar y arrancar\\
 Motor de tracción & El relé de tierra vuelve a actuar tras \SI{7}{s} con más de \SI{120}{A} & Seccionar la pareja. Quedan cuatro motores y ningún freno dinámico\\
 Panel de freno & El disyuntor FRENO salta a los \SI{1.5}{s} de rearmarlo & Freno de AUXILIO con la palanca del directo\\
+Freno agarrado & El cilindro del primer vagón queda retenido & Cadenilla, prueba de freno, aislar, cadenilla y prueba\\
 Freno dinámico & AVISO FRENO; a los \SI{6}{s} se desconecta & Bajar al punto 3 o menos\\
 Sobrevelocidad & Corta la inyección & Armar la palanca y arrancar\\\bottomrule\end{tabularx}\end{center}
 
+\subsection{Freno agarrado en un vagón}
+El primer vagón lleva un distribuidor de tipo Charmilles\E. Compara la presión de su depósito de control, $p_c$, con la de la tubería, $p_t$, y alimenta el cilindro:
+\begin{equation}p_\mathrm{cil}=\min\left(\num{3.8},\ \num{2.55}\,\Delta p\right),\qquad \Delta p=\begin{cases}p_c-p_t & \text{llave en conectado}\\ p_c & \text{llave en aislado}\end{cases}\end{equation}
+con $p_\mathrm{cil}=0$ si $\Delta p<\num{0.28}$. De la segunda línea sale el comportamiento propio de este distribuidor: al aislarlo, el vagón se frena a fondo hasta que se vacía $p_c$ con la cadenilla. La avería consiste en que, tras cualquier frenado con $p_\mathrm{cil}>1$, el cilindro queda retenido en \num{3.4} aunque la tubería vuelva a 5; la cadenilla lo suelta, pero el siguiente frenado lo vuelve a agarrar.
+
+La avería aparece con la llanta ya a \SI{90}{\celsius}, porque se nota cuando el vagón lleva un rato arrastrando\E. Ese vagón se queda con una séptima parte del freno remolcado: unos \SI{20}{kN} a \SI{60}{km/h}, como \num{4} milésimas más de rampa. La potencia disipada $P$ calienta la llanta según
+\begin{equation}\dot T=\frac{P}{C}-\frac{T-T_\mathrm{amb}}{\tau},\qquad C=\SI{190}{kJ/K},\quad \tau=\SI{300}{s}\ \text{en marcha y}\ \SI{800}{s}\ \text{parado}\E.\end{equation}
+El humo empieza a \SI{40}{\celsius} de media en la llanta y el tinte azulado hacia \SI{190}{\celsius}; por encima de \SI{320}{\celsius} se pide revisión\E. Son umbrales didácticos, no criterios de mantenimiento.
+
+La prueba de freno carga la tubería a 5, la baja a \num{4.1} durante \SI{9}{s} y la vuelve a cargar. Se da por buena si el cilindro queda por debajo de \num{0.4} y, con el vagón aislado, no se ha movido. Con el vagón aislado se pierde un 9~\% del freno del tren y el límite baja a \SI{80}{km/h}\E.
+
 \section{Escenarios de aprendizaje}
-Un escenario coloca el tren en un punto de la línea con un estado dado, provoca un suceso y comprueba unos criterios. No cambia ninguna ecuación. Hay 20, en tres grupos:
+Un escenario coloca el tren en un punto de la línea con un estado dado, provoca un suceso y comprueba unos criterios. No cambia ninguna ecuación. Hay 21, en tres grupos:
 \begin{description}
 \item[Conducción] puesta en marcha en frío, arranque en rampa (seco y mojado), bajada solo con dinámico, parada de precisión y consumo.
 \item[Seguridad] señal en rojo, rebase autorizado, recuperación tras un frenado del ASFA y dos obstáculos en el paso a nivel, uno evitable y otro no.

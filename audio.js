@@ -117,6 +117,7 @@ class Audio319 {
       if (k === 'notch') { this.play('r_n' + (1 + Math.random() * 3 | 0), .75, .96 + Math.random() * .08); this.play('notch', .22); return; } if (k === 'lever') { this.play('r_rev', .55); this.play('relay', .2, .8, .3, .12); return; } if (k === 'click') { this.play('r_sw', .75, .95 + Math.random() * .1); return; }
       if (k === 'clunk') { this.play('r_valve', .6); this.play('clunk', .35); return; }
     }
+    if (k === 'cadena') { this.play('relay', .5, .7); this.play('unload', .3, 1.3); return; }
     if (k === 'purga') { this.play('unload', .75, .8); this.play('unload', .35, 1.5, -.2, .12); return; } if (k === 'peldano') { this.play('clunk', .28, 1.9 + Math.random() * .3); return; } if (k === 'madera') { this.play('clunk', .5, 1.5); return; } if (k === 'fixed') { this.tone(880, [[.09, .05], [.14, 0]], .05); return; }
     if (k === 'click') this.play('click', .5); else if (k === 'clack') this.play('clack', .7); else if (k === 'notch') { this.play('notch', .7, .95 + Math.random() * .1); this.play('relay', .25, 1, .2, .09); }
     else if (k === 'lever') { this.play('lever', .7); this.play('relay', .4, .8, .3, .12); } else if (k === 'blocked') this.play('lever', .4, 1.6); else if (k === 'clunk') this.play('clunk', .8); else if (k === 'pedal') this.play('lever', .25, 1.3);
@@ -145,10 +146,10 @@ class Audio319 {
     set(N.dyn.g.gain, .16 * S.dyn * Math.min(1, vk / 20), .2); set(N.dyn.f.frequency, 380 + 500 * S.dyn);
     const vv = Math.min(1.2, vk / 100);
     set(N.roll.g.gain, half * (Math.min(1.1, vk / 45) * .42 + vv * .34)); set(N.roll.f.frequency, 90 + vk * 4.5); set(N.roar.g.gain, vv * vv * .13); set(N.roar.f.frequency, 150 + vk * 3); set(N.wind.g.gain, vv * vv * (.035 + .13 * win)); set(N.wind.f.frequency, 400 + vk * 6);
-    const cur = Math.abs(L.curvAt(S.s)); set(N.squeal.g.gain, sy && cur > .0014 && vk > 15 ? .1 * Math.max(0, Math.sin(t * 1.7) * Math.sin(t * .43)) : 0, .15);
+    const cur = Math.abs(L.curvAt(S.s)); const VG = S.vg, chi = VG && VG.mal && vk > 2 ? .055 * Math.min(1, S.cw[0] / 3) * Math.min(1, vk / 15) * (.55 + .45 * Math.sin(t * 2.3) * Math.sin(t * .7)) * (.5 + .8 * Math.min(1, win)) : 0; set(N.squeal.g.gain, (sy && cur > .0014 && vk > 15 ? .1 * Math.max(0, Math.sin(t * 1.7) * Math.sin(t * .43)) : 0) + chi, .15);
     set(N.brk.g.gain, vk > 1 && S.bc > .3 ? .1 * S.bc / 3.8 * Math.exp(-vk / 22) : 0, .15); set(N.brk.f.frequency, 900 + vk * 25);
     const vent = Math.max(0, -S.dTfa); set(N.air.g.gain, sy * Math.min(.42, vent * .32), vent > .05 ? .03 : .12); set(N.fill.g.gain, sy * Math.min(.06, Math.max(0, S.dTfa) * .3), .1);
-    const rel = Math.max(0, -(S.dirRate || 0)) + Math.max(0, -(S.bcRate || 0)); set(N.airL.g.gain, sy * (Math.min(.2, rel * .16) + Math.max(0, S.dirRate || 0) * .05), .05);
+    const rel = Math.max(0, -(S.dirRate || 0)) + Math.max(0, -(S.bcRate || 0)); set(N.airL.g.gain, sy * (Math.min(.2, rel * .16) + Math.max(0, S.dirRate || 0) * .05) + (VG && VG.fuera ? Math.min(.3, VG.sop * .16) : 0), .05);
     set(N.rain.g.gain, S.o.rain ? .035 + vv * .03 : 0, .5); set(N.sand.g.gain, S.sand > 0 ? .035 : 0, .1);
     /* Engranaje 61:16 de los motores de tracción */
     const f = (Math.abs(S.v) + S.slipV * .6) / (Math.PI * 1.067) * 61, gl = Math.min(1, Math.abs(S.amps) / 700), ga = Math.min(1, vk / 12) * (.012 + .05 * gl); [[1, 1], [2, .45], [3, .2]].forEach(([m, a], i) => { set(this.gear[i].o.frequency, Math.max(12, f * m), .05); set(this.gear[i].g.gain, ga * a * half * (S.slip > 0 ? 3 : 1), .1); });
