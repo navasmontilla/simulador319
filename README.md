@@ -94,6 +94,7 @@ En Ajustes, «Averías» permite que salgan al azar durante el viaje o practicar
 | `modelo-319-200.pdf` | Descripción completa del modelo |
 | `modelo-latex/` | Fuente del documento y datos de sus figuras |
 | `enlace.js` | Enlaces con la partida ya elegida |
+| `fauna.js`, `fauna-datos.js` | Ciervos y familia del muñeco de nieve, en la línea de Canfranc |
 | `ext.js` | Planos exteriores: material, suelo, calces y purgas |
 | `vagon.js` | Primer vagón en detalle: bogies, timonería, distribuidor, llave y cadenilla |
 | `loco.js` | Malla exterior de la locomotora, comprimida (modelo propio) |
