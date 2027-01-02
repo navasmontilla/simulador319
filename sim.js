@@ -8,7 +8,7 @@ const G = 9.81;
 
 /* ---------- Línea (inventada) ---------- */
 const LINE = {
-  length: 15200, start: 262, stopB: 13990, paso: 9500,
+  length: 15200, start: 262, stopB: 13990, paso: 9500, x0: 200, x1: 14200, destino: 'Las Heras', real: 0, hitos: null, avisos: null, luces: null, puentes: null,
   curves: [[1500, 2300, 1100], [3100, 3800, -560], [5200, 6000, 1300], [7600, 8500, -900], [9900, 10700, 1000], [11600, 12200, -1200]],
   grades: [[0, 900, 0], [900, 2600, 8], [2600, 4200, 13], [4200, 5600, -3], [5600, 7400, -12], [7400, 9400, -5], [9400, 11200, 6], [11200, 12800, -4], [12800, 16000, 0]],
   limits: [[0, 50], [900, 100], [3000, 70], [3950, 100], [7500, 90], [8650, 100], [12900, 50]],
@@ -26,6 +26,9 @@ const pick = (tab, s) => { let r = tab[0]; for (const e of tab) if (s >= e[0]) r
 LINE.gradeAt = s => { const w = 60; let a = 0; for (const o of [-w, 0, w]) a += pick(LINE.grades, s + o)[2]; return a / 3; };
 LINE.curvAt = s => { for (const [a, b, R] of LINE.curves) if (s > a && s < b) { const t = 110; return clamp(Math.min(s - a, b - s) / t, 0, 1) / R; } return 0; };
 LINE.limitAt = s => pick(LINE.limits, s)[1];
+
+/* Cambio de línea: se sustituye el contenido, así los demás módulos no se enteran */
+const FICT = { ...LINE }; LINE.pon = q => { for (const k in FICT) LINE[k] = q && k in q ? q[k] : FICT[k]; };
 
 /* ---------- Curvas del manual ---------- */
 const F0 = [0, 50, 175, 255, 390, 480, 480, 480, 480];          // kN en el arranque, puntos 1 a 8
@@ -73,6 +76,12 @@ class Sim {
   msg(t, bad) { this.emit('msg', { t, bad }); }
   get lowV() { return this.bat || (this.eng === 'run' && this.brk.campoAux); }
   get vk() { return Math.abs(this.v) * 3.6; }
+  /* Adherencia en seco, mojado o con nieve, y empuje de la cuña: nieve que hay que apartar (250 kg/m³) y arrastre [est] */
+  get mu0() { return this.o.rain ? .21 : this.o.nieve ? .25 : .33; }
+  /* Cuña: la nieve cortada (3,1 m de ancho) se amontona delante y la reja la vierte a los lados, tanto mejor cuanto más deprisa se va. monte = m³ que se van empujando [est].
+     Fuerza en kN: cambio de cantidad de movimiento de la nieve apartada, rozamiento del montón y compactación */
+  amonta() { const s = this.s, ds = this.mS === undefined ? 0 : s - this.mS, v = Math.abs(this.v); this.mS = s; const d = this.dep = this.o.nieve ? this.o.nieve(s + 3.15) : 0; if (ds < 0 || ds > 60) return this.monte = 0; const k = .55 + 1.1 * v / 12, eq = 3.1 * d / k; return this.monte = eq + ((this.monte || 0) - eq) * Math.exp(-k * ds); }
+  cuna(v) { if (!this.o.nieve) return 0; const M = this.amonta(), d = this.dep; return .085 * 250 * 3.1 * d * v * v / 1000 + .86 * M * Math.min(1, v * 2) + 2.6 * d; }
   get mass() { return 110 + this.o.tons; }
 
   /* ---------- Mandos con los enclavamientos de la pág. 224-225 ---------- */
@@ -149,8 +158,8 @@ class Sim {
       if (!this.o.faults || this.done || this.emer) return; const o = this.o.faults;
       if (o === 'avfreno') { if (braking && this.dyn > .35) this.wt += dt; if (this.wt > 5) { this.wt = -1e9; this.startFault('avfreno'); } return; }
       if (this.vk > 10 && this.nEff > .5) this.wt += dt; if (this.wt < this.nextFault) return;
-      if (o !== 'azar') { this.startFault(o); return; }
-      if (!this.bag.length) this.bag = ['tierra', 'disy', 'caliente', 'agua', 'aceite', 'motor', 'freno', 'vagon'].filter(k => !(k === 'motor' && this.mot) && !(k === 'freno' && this.auxilio) && !(k === 'vagon' && (!this.vg || this.vg.iso || this.s > 11500))).sort(() => Math.random() - .5);
+      if (o === 'vagon' && !this.vg) { if (!this.sinVag) { this.sinVag = 1; this.msg('La locomotora va sola: sin vagones no hay avería de vagón. Elige un tren con vagones.'); } return; } if (o !== 'azar') { this.startFault(o); return; }
+      if (!this.bag.length) this.bag = ['tierra', 'disy', 'caliente', 'agua', 'aceite', 'motor', 'freno', 'vagon'].filter(k => !(k === 'motor' && this.mot) && !(k === 'freno' && this.auxilio) && !(k === 'vagon' && (!this.vg || this.vg.iso || this.s > LINE.stopB - 2490))).sort(() => Math.random() - .5);
       this.startFault(this.bag.pop()); return;
     }
     const k = F.k;
@@ -232,7 +241,7 @@ class Sim {
     const nT = pull ? Math.min(this.thr, (this.rpm - 275) / 80 + 1.25, this.temp > 95 ? 4 : 8) : 0, nm = this.mot ? 4 / 6 : 1;
     this.nEff = toward(this.nEff, nT, dt * (nT > this.nEff ? .55 : 2.2));
     let F = tractive(this.nEff, vk) * nm;
-    const mu0 = this.o.rain ? .21 : .33, mu = mu0 * (7.5 / (vk + 44) + .161) / .3315 * (this.sand > 0 ? 1.18 : 1), lim = mu * 110 * G * nm;
+    const mu0 = this.mu0, mu = mu0 * (7.5 / (vk + 44) + .161) / .3315 * (this.sand > 0 ? 1.18 : 1), lim = mu * 110 * G * nm;
     if (F * this.adhCap > lim && this.slip <= 0) { this.slip = 1.1; this.sand = 6; this.adhCap = Math.max(.25, lim / F * .8); this.emit('slip'); }
     if (this.slip > 0) { this.slip -= dt; this.slipV = Math.min(12, this.slipV + dt * 9); } else { this.slipV = Math.max(0, this.slipV - dt * 9); this.adhCap = Math.min(1, this.adhCap + dt * .035); }
     this.adhCap = Math.min(this.adhCap, Math.max(.2, F > 1 ? lim * .985 / F + (this.slip > 0 ? 0 : .03) : 1));
@@ -289,7 +298,7 @@ class Sim {
     /* Dinámica longitudinal */
     const T = this.o.tons, V = vk, len = 20 + this.o.wagons * 14;
     const grade = (LINE.gradeAt(this.s) * 110 + (T ? (LINE.gradeAt(this.s - len * .3) + LINE.gradeAt(this.s - len * .8)) / 2 * T : 0)) / 1000 * G;
-    const res = (110 * 16 + 20 * V + .55 * V * V) / 1000 + T * (2 + V * V / 2400) / 100 + Math.abs(LINE.curvAt(this.s)) * 600 * G * this.mass / 1000 * 1;   // [est]
+    const res = (110 * 16 + 20 * V + .55 * V * V) / 1000 + T * (2 + V * V / 2400) / 100 + Math.abs(LINE.curvAt(this.s)) * 600 * G * this.mass / 1000 * 1 + this.cuna(Math.abs(this.v));   // [est]
     const kf = .62 + .38 * Math.exp(-V / 28), bL = Math.min(118 * this.bc / 3.8 * kf, mu * 110 * G) + 55 * this.mano, bT = T * .47 * this.bcT / 3.8 * kf * 1.15, brake = bL + bT;            // [est]
     this.fz = [grade, res, kf, bL, bT, lim]; const vA = this.v; let drive = F * this.rev - grade; const oppose = res + brake + this.Fd, m = this.mass * 1.07;
     if (Math.abs(this.v) < .02 && Math.abs(drive) <= res + (T ? T * .02 : 1) + brake) { this.a = 0; this.v = 0; }
@@ -303,7 +312,7 @@ class Sim {
     this.stats.max = Math.max(this.stats.max, vk);
     if (vk > Math.min(LINE.limitAt(this.s), this.vred) + 4) this.stats.over += dt;
     if (vk > 119.7 && !this.over) { this.over = 1; this.msg('Velocidad máxima de la relación 61:16 superada (119,7 km/h).', 1); } else if (vk < 115) this.over = 0;
-    if (!this.done && this.v === 0 && this.s > 13780 && this.s < 14119) { this.done = { err: this.s - LINE.stopB }; this.emit('done'); }
+    if (!this.done && this.v === 0 && this.s > LINE.stopB - 210 && this.s < LINE.stopB + 129) { this.done = { err: this.s - LINE.stopB }; this.emit('done'); }
   }
   /* Tubería del freno: cadena de tramos con resistencia y capacidad. La orden sale de la cabeza y llega a la cola con retraso.
      Cada vagón tiene su distribuidor y su cilindro; bcT es la media, que es lo que frena */

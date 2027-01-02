@@ -10,6 +10,7 @@ const $ = i => document.getElementById(i), n0 = x => Math.round(x).toLocaleStrin
 const T = (x, y, t, o = '') => `<text x="${x}" y="${y}" ${o}>${t}</text>`;
 const X0 = 34, X1 = 382;
 const res = (S, v) => { const t = S.o.tons; return (110 * 16 + 20 * v + .55 * v * v) / 1000 + t * (2 + v * v / 2400) / 100; };
+const KM = s => (s - (LINE.real ? 0 : 200)) / 1000;
 const P = { on: false, tab: 'pot', rec: [], bins: [], trec: 0, thud: 0, fase: 0, fijo: 0, S: null };
 const TABS = [['pot', 'Potencia'], ['fre', 'Freno'], ['cur', 'Curvas'], ['via', 'Viaje'], ['con', 'Consumo'], ['gra', 'Gráficas']];
 
@@ -26,10 +27,10 @@ function monta() {
   for (let n = 1; n <= 8; n++) g += `<path d="${linea(v => tractive(n, v))}" stroke="${C.ej}" fill="none" id="zq${n}"/>`;
   $('s_cur').innerHTML = `<defs><clipPath id="cpF"><rect x="${X0}" y="4" width="${X1 - X0}" height="167"/></clipPath></defs>` + g + `<g clip-path="url(#cpF)" fill="none"><path id="kA" stroke="${C.na}" stroke-width="2" stroke-dasharray="6 4"/><path id="kR" stroke="${C.ag}" stroke-width="2"/><path id="kN" stroke="${C.az}" stroke-width="2.5"/></g><path id="lA" d="M248 14H270" stroke="${C.na}" stroke-width="2" stroke-dasharray="6 4"/><text id="tA" x="276" y="18" class="s"></text><path d="M248 31H270" stroke="${C.ag}" stroke-width="2"/><text id="tR" x="276" y="35" class="s"></text><text id="tN" class="s b"></text><circle id="eq" r="5" fill="none" stroke="${C.tx}" stroke-width="2"/><circle id="pt" r="6" fill="${C.az}" stroke="${C.fo}" stroke-width="2"/><g id="hv_"></g>`;
   /* Viaje: velocidad y perfil */
-  const sx = s => X0 + (X1 - X0) * (s - 200) / 14000, vy = v => 112 - 100 * v / 120; P.sx = sx; P.vy = vy; g = '';
-  for (const v of [0, 40, 80, 120]) g += `<path d="M${X0} ${vy(v)}H${X1}" stroke="${v ? C.gr : C.ej}"/>` + T(X0 - 5, vy(v) + 4, v, 'text-anchor="end" class="s"'); for (let k = 0; k <= 14; k += 2) g += T(sx(k * 1000 + 200), 199, k, 'text-anchor="middle" class="s"');
-  let d = ''; for (let s = 200; s <= 14200; s += 50) d += (d ? 'L' : 'M') + sx(s).toFixed(1) + ' ' + vy(LINE.limitAt(s)).toFixed(1); g += `<path d="${d}" stroke="${C.na}" stroke-width="2" fill="none"/>`;
-  let z = 0, zs = []; for (let s = 200; s <= 14200; s += 50) { zs.push(z); z += LINE.gradeAt(s) * .05; } const zy = q => 178 - 38 * q / 36; P.zy = s => zy(zs[clamp(Math.round((s - 200) / 50), 0, zs.length - 1)]); d = zs.map((q, i) => (i ? 'L' : 'M') + sx(200 + i * 50).toFixed(1) + ' ' + zy(q).toFixed(1)).join('');
+  const sx = s => X0 + (X1 - X0) * (s - LINE.x0) / (LINE.x1 - LINE.x0), vy = v => 112 - 100 * v / 120; P.sx = sx; P.vy = vy; g = '';
+  for (const v of [0, 40, 80, 120]) g += `<path d="M${X0} ${vy(v)}H${X1}" stroke="${v ? C.gr : C.ej}"/>` + T(X0 - 5, vy(v) + 4, v, 'text-anchor="end" class="s"'); const re = LINE.real, pk = re ? .5 : 2, k0 = re ? Math.ceil(LINE.x0 / 500) / 2 : 0, kn = re ? LINE.x1 / 1000 : 14; for (let k = k0; k <= kn; k += pk) g += T(sx(k * 1000 + (re ? 0 : 200)), 199, String(k).replace('.', ','), 'text-anchor="middle" class="s"');
+  let d = ''; for (let s = LINE.x0; s <= LINE.x1; s += 50) d += (d ? 'L' : 'M') + sx(s).toFixed(1) + ' ' + vy(LINE.limitAt(s)).toFixed(1); g += `<path d="${d}" stroke="${C.na}" stroke-width="2" fill="none"/>`;
+  let z = 0, zs = []; for (let s = LINE.x0; s <= LINE.x1; s += 50) { zs.push(z); z += LINE.gradeAt(s) * .05; } const zy = q => 178 - 38 * q / 36; P.zy = s => zy(zs[clamp(Math.round((s - LINE.x0) / 50), 0, zs.length - 1)]); d = zs.map((q, i) => (i ? 'L' : 'M') + sx(LINE.x0 + i * 50).toFixed(1) + ' ' + zy(q).toFixed(1)).join('');
   g += `<path d="${d}L${X1} 184L${X0} 184Z" fill="${C.caja}"/><path d="${d}" stroke="${C.t2}" stroke-width="1.5" fill="none"/>` + T(X0 - 5, 172, 'm', 'text-anchor="end" class="s"') + T(X1, 9, 'km/h', 'text-anchor="end" class="s"') + '<g id="sen"></g>';
   $('s_via').innerHTML = g + `<path id="vL" stroke="${C.az}" stroke-width="2" fill="none"/><path id="vM" stroke="${C.tx}" opacity=".5"/><circle id="vP" r="5" fill="${C.az}" stroke="${C.fo}" stroke-width="2"/><circle id="vZ" r="5" fill="${C.tx}" stroke="${C.fo}" stroke-width="2"/><g id="hw_"></g>`;
 }
@@ -63,22 +64,22 @@ function dFre(S) {
 }
 /* ---------- 3. Curvas esfuerzo-velocidad ---------- */
 function dCur(S) {
-  const v = Math.min(120, S.vk), dy = S.sel === -1, gr = (S.fz || [0])[0], ad = q => { const m = (S.o.rain ? .21 : .33) * (7.5 / (q + 44) + .161) / .3315 * (S.sand > 0 ? 1.18 : 1); return m * 110 * 9.81 * (S.mot ? 4 / 6 : 1); }, nm = S.mot ? 4 / 6 : 1, k = dy ? S.dyn : S.nEff, f = dy ? q => dynBrake(q) * k : q => tractive(k, q) * nm, R = q => res(S, q) + gr; for (let n = 1; n <= 8; n++) at('zq' + n, 'opacity', dy ? .25 : .9);
+  const v = Math.min(120, S.vk), dy = S.sel === -1, gr = (S.fz || [0])[0], ad = q => { const m = S.mu0 * (7.5 / (q + 44) + .161) / .3315 * (S.sand > 0 ? 1.18 : 1); return m * 110 * 9.81 * (S.mot ? 4 / 6 : 1); }, nm = S.mot ? 4 / 6 : 1, k = dy ? S.dyn : S.nEff, f = dy ? q => dynBrake(q) * k : q => tractive(k, q) * nm, R = q => res(S, q) + gr; for (let n = 1; n <= 8; n++) at('zq' + n, 'opacity', dy ? .25 : .9);
   at('kN', 'd', k > .05 || dy ? linea(f) : ''); at('kN', 'stroke', dy ? C.na : C.az); at('kA', 'd', dy ? '' : linea(ad)); const rr = dy ? q => -R(q) : R; at('kR', 'd', linea(rr));
   const F = dy ? S.Fd : S.F; at('pt', 'cx', P.fx(v).toFixed(1)); at('pt', 'cy', P.fy(clamp(F, 0, 500)).toFixed(1)); at('pt', 'fill', dy ? C.na : C.az);
   let e = null; if (!dy && k > .5) for (let q = 1; q < 120; q += .5) if (f(q) < R(q)) { e = q; break; } if (e && e > 1.5) { at('eq', 'cx', P.fx(e).toFixed(1)); at('eq', 'cy', P.fy(clamp(R(e), 0, 500)).toFixed(1)); at('eq', 'opacity', 1); } else at('eq', 'opacity', 0);
-  const lab = (i, t, q, y) => { set(i, t); at(i, 'x', q); at(i, 'y', y); }; set('tA', dy ? '' : S.o.rain ? 'Adherencia, mojado' : 'Adherencia'); at('lA', 'opacity', dy ? 0 : 1); set('tR', dy ? 'Hay que sujetar' : 'Resistencia'); lab('tN', dy ? 'Freno, punto ' + n1(S.thr) : k > .05 ? 'Punto ' + (Math.abs(k - Math.round(k)) < .05 ? Math.round(k) : n1(k)) : '', clamp(P.fx(v) + 12, X0 + 6, X1 - 90), clamp(P.fy(clamp(F, 0, 480)) - 9, 16, 160));
+  const lab = (i, t, q, y) => { set(i, t); at(i, 'x', q); at(i, 'y', y); }; set('tA', dy ? '' : S.o.rain ? 'Adherencia, mojado' : S.o.nieve ? 'Adherencia, nieve' : 'Adherencia'); at('lA', 'opacity', dy ? 0 : 1); set('tR', dy ? 'Hay que sujetar' : 'Resistencia'); lab('tN', dy ? 'Freno, punto ' + n1(S.thr) : k > .05 ? 'Punto ' + (Math.abs(k - Math.round(k)) < .05 ? Math.round(k) : n1(k)) : '', clamp(P.fx(v) + 12, X0 + 6, X1 - 90), clamp(P.fy(clamp(F, 0, 480)) - 9, 16, 160));
   if (dy) return `Freno dinámico: ${n0(F)} kN. Su máximo, 163 kN, está a 35 km/h; por debajo se desvanece y hay que rematar con aire.`; if (F * 1.03 > ad(v) && F > 5) return 'El punto toca la adherencia: con más acelerador, las ruedas patinarían.'; if (k < .5) return `Sin tracción. Para no perder velocidad harían falta ${n0(Math.max(0, R(v)))} kN${R(v) < 0 ? ': la pendiente empuja de sobra' : ''}.`;
   return e && e > 1.5 ? `Tiro ${n0(F)} kN, resistencia ${n0(R(v))}. En este punto y esta rampa, la velocidad tiende a ${n0(e)} km/h, donde se cruzan las curvas.` : `Tiro ${n0(F)} kN, resistencia ${n0(R(v))}. ` + (e ? 'No basta: el tren pierde velocidad.' : 'Sobra tiro en toda la gama: manda el límite de vía.');
 }
 /* ---------- 4. Viaje ---------- */
 function dVia(S) {
-  let d = '', u = 0; P.bins.forEach((v, i) => { if (v === undefined) { u = 0; return; } d += (u ? 'L' : 'M') + P.sx(200 + i * 50).toFixed(1) + ' ' + P.vy(v).toFixed(1); u = 1; }); at('vL', 'd', d); const x = P.sx(S.s).toFixed(1); at('vM', 'd', `M${x} 12V184`); at('vP', 'cx', x); at('vP', 'cy', P.vy(S.vk).toFixed(1)); at('vZ', 'cx', x); at('vZ', 'cy', P.zy(S.s).toFixed(1));
-  $('sen').innerHTML = S.signals.filter(g => g.s < 14200).map(g => `<path d="M${P.sx(g.s)} 116V128" stroke="${C.ej}"/><circle cx="${P.sx(g.s)}" cy="128" r="4" fill="${{ V: '#0aac23', A: '#fbb315', R: '#dc3c3d' }[g.a]}"/>`).join(''); const g = LINE.gradeAt(S.s);
-  return `km ${n1((S.s - 200) / 1000)}, ${Math.abs(g) < .5 ? 'en llano' : g > 0 ? 'sube ' + n0(g) + ' milésimas' : 'baja ' + n0(-g) + ' milésimas'}. Naranja, límite; azul, tu velocidad; abajo, perfil y señales.`;
+  let d = '', u = 0; P.bins.forEach((v, i) => { if (v === undefined) { u = 0; return; } d += (u ? 'L' : 'M') + P.sx(LINE.x0 + i * 50).toFixed(1) + ' ' + P.vy(v).toFixed(1); u = 1; }); at('vL', 'd', d); const x = P.sx(S.s).toFixed(1); at('vM', 'd', `M${x} 12V184`); at('vP', 'cx', x); at('vP', 'cy', P.vy(S.vk).toFixed(1)); at('vZ', 'cx', x); at('vZ', 'cy', P.zy(S.s).toFixed(1));
+  $('sen').innerHTML = S.signals.filter(g => g.s < LINE.x1).map(g => `<path d="M${P.sx(g.s)} 116V128" stroke="${C.ej}"/><circle cx="${P.sx(g.s)}" cy="128" r="4" fill="${{ V: '#0aac23', A: '#fbb315', R: '#dc3c3d' }[g.a]}"/>`).join(''); const g = LINE.gradeAt(S.s);
+  return `km ${n1(KM(S.s))}, ${Math.abs(g) < .5 ? 'en llano' : g > 0 ? 'sube ' + n0(g) + ' milésimas' : 'baja ' + n0(-g) + ' milésimas'}. Naranja, límite; azul, tu velocidad; abajo, perfil y señales.`;
 }
 /* ---------- 5. Consumo ---------- */
-function frente(S) { const J = S.vj, r = REF[S.o.tons]; if (!J || !r || J.m < 400) return null; const k = clamp((S.s - LINE.start) / 250, 0, r.L.length - 1), i = Math.min(r.L.length - 2, Math.floor(k)), q = S.done ? null : k - i, f = a => q === null ? a[a.length - 1] : a[i] + (a[i + 1] - a[i]) * q; return { dL: J.L - f(r.L), dt: J.t - f(r.t), idx: 100 * f(r.L) / J.L }; }
+function frente(S) { const J = S.vj, r = REF[S.o.tons]; if (!J || !r || LINE.real || J.m < 400) return null; const k = clamp((S.s - LINE.start) / 250, 0, r.L.length - 1), i = Math.min(r.L.length - 2, Math.floor(k)), q = S.done ? null : k - i, f = a => q === null ? a[a.length - 1] : a[i] + (a[i + 1] - a[i]) * q; return { dL: J.L - f(r.L), dt: J.t - f(r.t), idx: 100 * f(r.L) / J.L }; }
 function dCon(S) {
   const J = S.vj, p = S.pot, F = frente(S), tk = J && J.m > 400 ? J.L / (S.mass * J.m / 1e6) : 0; set('k1', n0(S.lh) + ' l/h'); set('k2', n1(J ? J.L : 0) + ' l'); set('k3', tk ? n1(tk) + ' l' : '…'); set('k4', F ? n0(F.idx) : '…'); set('k4b', F ? (Math.abs(F.dL) < .1 ? 'mismo gasto' : (F.dL > 0 ? '+' : '−') + n1(Math.abs(F.dL)) + ' l') + ', ' + (Math.abs(F.dt) < 3 ? 'a su paso' : (F.dt > 0 ? '+' : '') + mmss(F.dt)) : 'desde los 400 m');
   const al = J ? Math.max(0, J.alt) + J.cin : 0, tot = J ? J.dyn + J.aire + J.res + al : 0; $('eb').innerHTML = tot > .5 ? T(0, 12, `En qué se han ido los ${n0(J.trac)} kWh de tracción`, 'class="s"') + barra([['Rodadura y resistencia aerodinámica', J.res, C.ag], ['Dinámico', J.dyn, C.na], ['Zapatas', J.aire, C.ma], ['Energía cinética y potencial', al, C.am]], tot, 20) : T(0, 12, 'El reparto de energía aparece al rodar.', 'class="s"');
@@ -107,7 +108,7 @@ function gMonta() {
 function gFilas() { const R = P.rec; if (GP.i0 < 0) return []; let i = GP.i0; if (GP.ult && R.length) { const t = R[R.length - 1][0] - 180; while (i < R.length - 1 && R[i][0] < t) i++; } return R.slice(i); }
 function dGra(S) {
   const now = performance.now(); if (now - GP.t < 450) return $('e_gra').textContent; GP.t = now; const R = gFilas(), vac = R.length < 3; $('gbs').hidden = vac; if (vac) return 'Las gráficas empiezan cuando el tren se mueve.'; if (!GP.sel.length) return 'Elige arriba qué magnitudes quieres ver.';
-  const t0 = P.rec[GP.i0][0], fx = GP.eje === 't' ? r => (r[0] - t0) / 60 : r => (r[1] - 200) / 1000, a = fx(R[0]), b = Math.max(a + (GP.eje === 't' ? 1 : .5), fx(R[R.length - 1])), H = P.grande ? 128 : 92, yb = H - 17; let ic = null;
+  const t0 = P.rec[GP.i0][0], fx = GP.eje === 't' ? r => (r[0] - t0) / 60 : r => KM(r[1]), a = fx(R[0]), b = Math.max(a + (GP.eje === 't' ? 1 : .5), fx(R[R.length - 1])), H = P.grande ? 128 : 92, yb = H - 17; let ic = null;
   for (const k of GP.sel) {
     const e = $('gs_' + k); if (!e) continue; const W = Math.max(200, e.clientWidth), g = G[k], x0 = 38, x1 = W - 8, X = r => x0 + (x1 - x0) * (fx(r) - a) / (b - a), f = g[3].map(c => typeof c[1] === 'function' ? c[1] : r => r[c[1]]); at('gs_' + k, 'viewBox', `0 0 ${W} ${H}`); at('gs_' + k, 'height', H);
     let lo = Infinity, hi = -Infinity; for (const r of R) for (const q of f) { const v = q(r); if (v < lo) lo = v; if (v > hi) hi = v; } const o = g[4]; if (o === 2) { const m = Math.max(Math.abs(lo), Math.abs(hi), g[2] ? .1 : 2); lo = -m; hi = m; } else if (!o) { lo = Math.min(0, lo); hi = Math.max(hi, g[2] ? 1 : 10); } if (hi - lo < (g[2] ? .4 : 4)) { const m = (hi + lo) / 2, d = g[2] ? .2 : 2; lo = m - d; hi = m + d; }
@@ -116,7 +117,7 @@ function dGra(S) {
     const st = Math.max(1, Math.floor(R.length / (W * .9))); f.forEach((q, i) => { let d = ''; for (let n = 0; n < R.length; n += st) d += (n ? 'L' : 'M') + X(R[n]).toFixed(1) + ' ' + y(q(R[n])).toFixed(1); const u = R[R.length - 1]; d += 'L' + X(u).toFixed(1) + ' ' + y(q(u)).toFixed(1); h += `<path d="${d}" stroke="${g[3][i][2]}" stroke-width="2" stroke-linejoin="round" fill="none"/>`; });
     if (GP.cur !== null && ic === null) { const w = a + (b - a) * clamp(GP.cur, 0, 1); let m = 0, dm = 1e9; R.forEach((r, i) => { const d = Math.abs(fx(r) - w); if (d < dm) { dm = d; m = i; } }); ic = m; } const r = ic === null ? R[R.length - 1] : R[ic]; if (ic !== null) h += `<path d="M${X(r).toFixed(1)} 6V${yb}" stroke="${C.tx}" opacity=".7"/>`; f.forEach((q, i) => { h += `<circle cx="${X(r).toFixed(1)}" cy="${y(q(r)).toFixed(1)}" r="4" fill="${g[3][i][2]}" stroke="${C.fo}" stroke-width="2"/>`; set(`gv_${k}_${i}`, nf(q(r), g[2])); }); $('gs_' + k).innerHTML = h;
   }
-  const r = ic === null ? null : R[ic]; return (r ? `En el km ${nf((r[1] - 200) / 1000, 2)}, a los ${mmss(r[0] - t0)} de salir.` : 'Desliza el dedo o el ratón sobre una gráfica para leer los valores de ese punto en todas.');
+  const r = ic === null ? null : R[ic]; return (r ? `En el km ${nf(KM(r[1]), 2)}, a los ${mmss(r[0] - t0)} de salir.` : 'Desliza el dedo o el ratón sobre una gráfica para leer los valores de ese punto en todas.');
 }
 function gInicia() {
   gMonta(); const guarda_ = () => { try { localStorage.setItem('graf319', JSON.stringify({ sel: GP.sel, eje: GP.eje })); } catch (e) { } }, re = () => { GP.t = 0; P.dib(); };
@@ -134,14 +135,14 @@ async function guarda(nombre, datos, b) { const t = b.textContent, di = m => { b
 
 /* ---------- Pestañas, abrir y cerrar ---------- */
 const lado = () => innerWidth > innerHeight;
-P.grande = false; P.congela = () => false;
+P.monta = monta; P.grande = false; P.congela = () => false;
 P.agranda = f => { P.grande = f === undefined ? !P.grande : f; $('pan').classList.toggle('gde', P.grande); $('gam').textContent = P.grande ? 'Reducir' : 'Ampliar'; $('ptb').querySelector('[data-t=gra]').textContent = P.grande && P.congela() ? 'Gráficas, con el tren en pausa' : 'Gráficas'; GP.t = 0; P.dib(); $('pcs').scrollTop = P.grande || !lado() ? 0 : $('x_gra').offsetTop - $('pcs').offsetTop; P.alCambiar && P.alCambiar(); };
 P.pon = (id, auto) => { if (auto && (P.fijo > 0 || !P.on || P.grande)) return; if (P.grande && id !== 'gra') P.agranda(false); GP.t = 0; if (!auto) P.fijo = 30; P.tab = id; $('pan').querySelectorAll('[role=tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.t === id)); $('pan').querySelectorAll('.ap').forEach(e => e.classList.toggle('ver', e.id === 'x_' + id)); if (lado() && P.on) { const c = $('pcs'), e = $('x_' + id); c.scrollTo({ top: e.offsetTop - c.offsetTop, behavior: 'smooth' }); } P.dib(); };
 P.abre = f => { P.on = f === undefined ? !P.on : f; if (!P.on && P.grande) { P.grande = false; $('pan').classList.remove('gde'); $('gam').textContent = 'Ampliar'; $('ptb').querySelector('[data-t=gra]').textContent = 'Gráficas'; } GP.t = 0; $('pan').hidden = !P.on; document.body.classList.toggle('dentro', P.on); $('bpd').setAttribute('aria-expanded', P.on); P.dib(); P.alCambiar && P.alCambiar(); };
 P.dib = () => { const S = P.S; if (!P.on || !S) return; for (const [k] of TABS) if (P.grande ? k === 'gra' : lado() || k === P.tab) set('e_' + k, D[k](S)); };
 /* Se llama en cada fotograma: dt real y tiempo simulado */
 P.tick = (S, dt) => {
-  if (S !== P.S) { P.S = S; P.rec = []; P.bins = []; P.trec = -9; P.fijo = 0; GP.i0 = -1; GP.cur = null; } if (S.t - P.trec >= 1) { P.trec = S.t; if (!S.done && (S.vj || S.eng === 'run')) apunta(S); } if (S.vj) { const i = Math.round((S.s - 200) / 50); if (i >= 0) P.bins[i] = S.vk; }
+  if (S !== P.S) { P.S = S; P.rec = []; P.bins = []; P.trec = -9; P.fijo = 0; GP.i0 = -1; GP.cur = null; } if (S.t - P.trec >= 1) { P.trec = S.t; if (!S.done && (S.vj || S.eng === 'run')) apunta(S); } if (S.vj) { const i = Math.round((S.s - LINE.x0) / 50); if (i >= 0) P.bins[i] = S.vk; }
   if (!P.on) return; P.fijo -= dt; if ((P.thud -= dt) <= 0) { P.thud = .12; P.dib(); }
   if (P.flu && !P.quieto && (lado() || P.tab === 'pot')) { P.fase += dt; for (let i = 0; i < 3; i++) { const k = P.flu[i]; if (Math.abs(k) > 1) $('zf' + i).setAttribute('stroke-dashoffset', (-Math.sign(k) * P.fase * (12 + 30 * Math.min(1, Math.abs(k) / 1200)) % 12).toFixed(1)); } }
 };
@@ -154,7 +155,7 @@ P.inicia = () => {
   monta(); P.quieto = matchMedia('(prefers-reduced-motion:reduce)').matches; $('ptb').innerHTML = TABS.map(([k, t]) => `<button type="button" role="tab" data-t="${k}" aria-selected="false" aria-controls="x_${k}">${t}</button>`).join(''); $('ptb').onclick = e => { const b = e.target.closest('button'); if (b) P.pon(b.dataset.t); }; $('bpd').onclick = () => P.abre(); $('pcx').onclick = () => P.abre(false); $('bcsv').onclick = e => P.guardaDatos(e.currentTarget); $('dcsv').onclick = e => P.guardaDatos(e.currentTarget);
   gInicia(); $('dgra').onclick = () => { $('dx').click(); P.abre(true); P.pon('gra'); P.agranda(true); };
   lector('s_cur', 'hv_', x => { const S = P.S, v = (x - X0) / (X1 - X0) * 120, dy = S.sel === -1, gr = (S.fz || [0])[0]; return [n0(v) + ' km/h', dy ? 'Freno ' + n0(dynBrake(v) * S.dyn) + ' kN' : 'Tiro ' + n0(tractive(S.nEff, v) * (S.mot ? 4 / 6 : 1)) + ' kN', 'Punto 8: ' + n0(tractive(8, v)) + ' kN', 'Resistencia ' + n0(res(S, v) + gr) + ' kN']; });
-  lector('s_via', 'hw_', x => { const s = 200 + (x - X0) / (X1 - X0) * 14000, i = Math.round((s - 200) / 50), v = P.bins[i]; return ['km ' + n1((s - 200) / 1000), 'Límite ' + LINE.limitAt(s), v === undefined ? 'Aún sin pasar' : 'Velocidad ' + n0(v), 'Rampa ' + n0(LINE.gradeAt(s)) + ' ‰']; }); P.pon('pot'); P.fijo = 0;
+  lector('s_via', 'hw_', x => { const s = LINE.x0 + (x - X0) / (X1 - X0) * (LINE.x1 - LINE.x0), i = Math.round((s - LINE.x0) / 50), v = P.bins[i]; return ['km ' + n1(KM(s)), 'Límite ' + LINE.limitAt(s), v === undefined ? 'Aún sin pasar' : 'Velocidad ' + n0(v), 'Rampa ' + n0(LINE.gradeAt(s)) + ' ‰']; }); P.pon('pot'); P.fijo = 0;
 };
 root.PANEL = P;
 })(self);

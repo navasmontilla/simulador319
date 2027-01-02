@@ -54,6 +54,24 @@ En la portada, la pestaña «Escenarios» ofrece 21 ejercicios de 2 a 6 minutos 
 
 Durante el viaje, el botón «Por dentro» o la tecla I abre un panel con seis apartados: por dónde va la potencia, el freno de aire vehículo a vehículo, el punto de trabajo sobre las curvas de esfuerzo y velocidad, el registro del viaje, el consumo y las gráficas de las magnitudes que elijas, por posición o por tiempo. El índice de consumo compara tu gasóleo con el del piloto automático en el mismo punto (100 es igual; más de 100, menos gasto). «Guardar datos (CSV)» exporta una fila por segundo.
 
+## Enlaces a una partida
+
+En la portada, «Copiar enlace a esta partida» da una dirección con las opciones elegidas. Quien la abra encuentra la partida preparada y solo tiene que pulsar «Subir a la cabina». También se pueden escribir a mano, con palabras separadas por guiones:
+
+`https://navasmontilla.github.io/simulador319/#canfranc-nieve-7vagones-automatico-piloto`
+
+La dirección base está en la etiqueta `<meta name="enlace">` de `index.html`; si cambias el sitio de la web, cámbiala ahí.
+
+| Opción | Palabras |
+|---|---|
+| Línea | `lasheras`, `canfranc` |
+| Cielo | `dia`, `tarde`, `lluvia`, `noche`, `nieve` (solo Canfranc) |
+| Tren | `sola`, `7vagones`, `12vagones` |
+| Arranque | `enmarcha`, `automatico`, `manual` |
+| Conducción | `conduces`, `piloto` |
+| Otras | `ligera`, `sintetizado`, `sinhombremuerto`, `sinavisos`, `averiafreno`… |
+| Escenario | `escenario-rampa`, con `examen` si se quiere |
+
 ## Modelo
 
 `modelo-319-200.pdf` describe todas las ecuaciones, parámetros y lógica, e indica qué procede del manual y qué es estimación. Se abre también desde la portada. Su fuente en LaTeX está en `modelo-latex/` (`pdflatex modelo-319-200.tex`).
@@ -75,6 +93,7 @@ En Ajustes, «Averías» permite que salgan al azar durante el viaje o practicar
 | `panel.js` | Panel «Por dentro»: esquemas, gráficas, consumo y CSV |
 | `modelo-319-200.pdf` | Descripción completa del modelo |
 | `modelo-latex/` | Fuente del documento y datos de sus figuras |
+| `enlace.js` | Enlaces con la partida ya elegida |
 | `ext.js` | Planos exteriores: material, suelo, calces y purgas |
 | `vagon.js` | Primer vagón en detalle: bogies, timonería, distribuidor, llave y cadenilla |
 | `loco.js` | Malla exterior de la locomotora, comprimida (modelo propio) |
@@ -105,4 +124,4 @@ El texto original está en `licencias/Sonidos-EMD567-Readme-original.txt`. Los a
 
 Proyecto no oficial y sin ánimo de lucro, sin relación con Renfe, Adif, MACOSA ni General Motors. La línea es ficticia. No sirve para formar maquinistas.
 
-Creado por A. Navas utilizando Claude Opus 5.6.
+Creado por Adrián Navas Montilla utilizando Claude Opus 5.6.

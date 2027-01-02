@@ -6,10 +6,10 @@
 \usepackage{textcomp,amsmath,amssymb,booktabs,tabularx,array,enumitem,xcolor,titlesec,fancyhdr,caption,needspace}
 \usepackage{siunitx}\sisetup{output-decimal-marker={,},group-minimum-digits=5,per-mode=symbol}
 \DeclareSIUnit\kgcm{\text{kg/cm}^2}\DeclareSIUnit\kgcms{\text{kg/cm}^2\text{/s}}\DeclareSIUnit\kmh{\text{km/h}}\DeclareSIUnit\rpm{\text{r.p.m.}}
-\usepackage{tikz,pgfplots}\pgfplotsset{compat=1.18}
+\usepackage{graphicx}\usepackage{tikz,pgfplots}\pgfplotsset{compat=1.18}
 \usetikzlibrary{arrows.meta,positioning,fit,calc,shapes.geometric}\usepgfplotslibrary{groupplots,fillbetween}
 \definecolor{az}{HTML}{16628F}\definecolor{bl}{HTML}{257DE0}\definecolor{na}{HTML}{E0561A}\definecolor{ag}{HTML}{008F73}\definecolor{ma}{HTML}{C93F7D}\definecolor{am}{HTML}{B87D00}\definecolor{gr}{HTML}{5B707D}\definecolor{fo}{HTML}{EEF2F4}
-\usepackage[colorlinks,linkcolor=az,urlcolor=az,citecolor=az,pdftitle={Modelo del simulador de la locomotora 319.200},pdfauthor={A. Navas}]{hyperref}
+\usepackage[colorlinks,linkcolor=az,urlcolor=az,citecolor=az,pdftitle={Modelo del simulador de la locomotora 319.200},pdfauthor={Adrián Navas Montilla}]{hyperref}
 \titleformat{\section}{\sffamily\bfseries\Large\color{az}}{\thesection}{.6em}{}\titleformat{\subsection}{\sffamily\bfseries\large}{\thesubsection}{.6em}{}
 \pagestyle{fancy}\fancyhf{}\fancyhead[L]{\small\sffamily Modelo del simulador 319.200}\fancyhead[R]{\small\sffamily\nouppercase{\leftmark}}\fancyfoot[C]{\small\thepage}\renewcommand{\headrulewidth}{.3pt}
 \captionsetup{font=small,labelfont={bf,sf}}\setlist{nosep,leftmargin=1.4em}\setlength{\parskip}{.45em}\setlength{\parindent}{0pt}\renewcommand{\arraystretch}{1.13}
@@ -22,20 +22,20 @@
 \begin{titlepage}\sffamily
 \vspace*{18mm}{\color{az}\rule{\linewidth}{3pt}}\\[8mm]
 {\fontsize{34}{38}\selectfont\bfseries Modelo del simulador\\[2mm]de la locomotora 319.200\par}\vspace{6mm}
-{\Large Mecánica del tren, tracción, freno, lógica de mando,\\ seguridad, consumo y piloto automático\par}\vspace{14mm}
+{\Large Las dos líneas, mecánica del tren, tracción, freno,\\ lógica de mando, seguridad, consumo y piloto automático\par}\vspace{14mm}
 \begin{tikzpicture}\begin{axis}[width=\linewidth,height=82mm,xmin=0,xmax=120,ymin=0,ymax=500,xlabel={Velocidad (km/h)},ylabel={Esfuerzo en llanta (kN)}]
 \foreach \n in {1,...,7}{\addplot[gr!55,line width=.6pt] table[x=v,y=n\n]{d/fv.dat};}
 \addplot[bl,line width=1.8pt] table[x=v,y=n8]{d/fv.dat};\addplot[na,dashed,line width=1.2pt] table[x=v,y=mus]{d/fv.dat};\addplot[ag,line width=1.2pt] table[x=v,y=r1i]{d/fv.dat};
 \node[anchor=west,text=bl] at (axis cs:17,250) {Punto 8};\node[anchor=west,text=na] at (axis cs:62,262) {Adherencia, carril seco};\node[anchor=west,text=ag] at (axis cs:62,124) {530 t en rampa de 13 milésimas};
 \end{axis}\end{tikzpicture}
-\vfill A. Navas, con Claude Opus 5.6\\ Diciembre de 2026\\[3mm]
+\vfill Adrián Navas Montilla, con Claude Opus 5.6\\ Enero de 2027\\[3mm]
 \small Proyecto no oficial y sin ánimo de lucro. No sirve para formar maquinistas ni describe una locomotora concreta en servicio.
 \\[4mm]{\color{az}\rule{\linewidth}{1pt}}
 \end{titlepage}
-{\small\setlength{\parskip}{-.6pt}\tableofcontents}\clearpage
+{\footnotesize\setlength{\parskip}{-1.2pt}\tableofcontents}\clearpage
 
 \section{Alcance y procedencia de los datos}
-Este documento describe el modelo que ejecuta el simulador: ecuaciones, parámetros, lógica y orden de cálculo. Todo lo que sigue está en los archivos \cod{sim.js} (física, mandos, averías), \cod{piloto.js} (piloto automático), \cod{esc.js} (escenarios) y \cod{panel.js} (esquemas, gráficas y registro).
+Este documento describe el modelo que ejecuta el simulador: ecuaciones, parámetros, lógica y orden de cálculo. Todo lo que sigue está en los archivos \cod{sim.js} (física, mandos, averías), \cod{piloto.js} (piloto automático), \cod{esc.js} (escenarios) y \cod{panel.js} (esquemas, gráficas y registro). La geometría de las líneas está en \cod{world.js} (Las Heras), \cod{ruta.js} (Canfranc) y \cod{nieve.js}.
 
 El modelo combina datos de la máquina con hipótesis propias. Para no confundirlos, cada valor lleva una marca:
 \begin{description}[leftmargin=2.2em,labelwidth=1.6em]
@@ -75,26 +75,136 @@ Casi todos los actuadores usan una rampa limitada, que se escribe
 \begin{equation}\operatorname{ramp}(x,x^\ast,r)=x+\sat{-r\Delta t}{+r\Delta t}{x^\ast-x},\label{eq:ramp}\end{equation}
 donde $x^\ast$ es la consigna y $r$ la velocidad máxima de cambio. $\sat{a}{b}{\cdot}$ limita al intervalo $[a,b]$.
 
-\section{La línea}
-La línea es ficticia: \SI{13.7}{km} entre la salida de Valdeoca ($s=\SI{262}{m}$) y el punto de parada de Las Heras ($s=\SI{13990}{m}$), con un desnivel neto de \SI{3}{m} y una cota máxima unos \SI{34}{m} por encima de la salida.
-\begin{figure}[ht]\centering\begin{tikzpicture}\begin{groupplot}[group style={group size=1 by 2,vertical sep=5mm,xticklabels at=edge bottom},width=.95\linewidth,xmin=0,xmax=14.4]
-\nextgroupplot[height=38mm,ylabel={Cota rel. (m)},ymin=-5,ymax=40]\addplot[gr,line width=1.2pt,fill=fo] table[x=s,y expr=\thisrow{z}-700]{d/perfil.dat}\closedcycle;
-\nextgroupplot[height=48mm,ylabel={Velocidad (km/h)},xlabel={Posición $s$ (km)},ymin=0,ymax=119,legend pos=south east]\addplot[na,line width=1.2pt,const plot] table[x=s,y=lim]{d/v1.dat};\addlegendentry{Límite}\addplot[bl,line width=1.2pt] table[x=s,y=v]{d/v1.dat};\addlegendentry{Piloto, 7 vagones}
-\end{groupplot}\end{tikzpicture}\caption{Perfil de la línea, límites y velocidad del piloto automático con 420 t remolcadas.}\end{figure}
+\section{Las dos líneas}
+El simulador tiene dos recorridos. \textbf{Las Heras} es una línea inventada para aprender señales, límites y ASFA. \textbf{Canfranc} reproduce un tramo real, de Castiello de Jaca a Villanúa. La física del tren es la misma; cambia lo que se le da como entrada.
+\begin{center}\small\begin{tabularx}{\linewidth}{@{}lXX@{}}\toprule & Las Heras & Canfranc\\\midrule
+Carácter & Ficticia & Real, entre Castiello de Jaca y Villanúa\\
+Recorrido & \SI{13.73}{km}, $s=262$ a \SI{13990}{m} & \SI{8.62}{km}, pk 8,782 a 17,405\\
+Desnivel entre paradas & \SI{+3}{m}; punto más alto a \SI{+34}{m} & \SI{+164}{m}, siempre en subida\\
+Inclinación máxima & 13 \textperthousand{} en subida, 12 \textperthousand{} en bajada & 20 \textperthousand{} sostenidas\\
+Radio mínimo & \SI{560}{m} & 280 a \SI{300}{m}\\
+Túneles y puentes & Ninguno; un paso superior & 5 túneles, 1 viaducto y 2 tramos metálicos\\
+Señales y ASFA & 7 señales con sus balizas & No se modelan\\
+Límite de velocidad & 50 a \SI{100}{\kmh}, por tramos & \SI{60}{\kmh}, único\E\\
+Paso a nivel & Sí, con semibarreras & No\\
+Nieve & No & Opcional\\\bottomrule\end{tabularx}\end{center}
+\begin{figure}[ht]\centering\setlength{\tabcolsep}{2pt}\begin{tabular}{@{}cc@{}}\includegraphics[width=.494\linewidth]{r/v1.jpg}&\includegraphics[width=.494\linewidth]{r/v2.jpg}\\\includegraphics[width=.494\linewidth]{r/v3.jpg}&\includegraphics[width=.494\linewidth]{r/v4.jpg}\end{tabular}\caption{Los dos recorridos en el simulador. Arriba, Las Heras en el km 8,6 y Canfranc a la entrada del viaducto de Cenarbe. Abajo, Canfranc en el km 15,4 y el mismo recorrido con nieve, en el km 9,3.}\end{figure}
 
-La inclinación $i(s)$, en milésimas, es constante por tramos y se suaviza con la media de tres puntos separados \SI{60}{m}: $\bar i(s)=\tfrac13\left[i(s-60)+i(s)+i(s+60)\right]$. La curvatura crece y decrece linealmente en \SI{110}{m} a cada extremo de la curva.
-\begin{center}\small\begin{tabular}{@{}lrr@{\hspace{2.2em}}lr@{\hspace{2.2em}}lr@{}}\toprule
-\multicolumn{3}{@{}l}{Inclinación} & \multicolumn{2}{l}{Límite} & \multicolumn{2}{l@{}}{Radio de curva}\\\midrule
-0 a 900 & 0 & \textperthousand{} & 0 a 900 & \SI{50}{\kmh} & 1500 a 2300 & \SI{1100}{m}\\
-900 a 2600 & $+8$ & \textperthousand{} & 900 a 3000 & 100 & 3100 a 3800 & 560\\
-2600 a 4200 & $+13$ & \textperthousand{} & 3000 a 3950 & 70 & 5200 a 6000 & 1300\\
-4200 a 5600 & $-3$ & \textperthousand{} & 3950 a 7500 & 100 & 7600 a 8500 & 900\\
-5600 a 7400 & $-12$ & \textperthousand{} & 7500 a 8650 & 90 & 9900 a 10700 & 1000\\
-7400 a 9400 & $-5$ & \textperthousand{} & 8650 a 12900 & 100 & 11600 a 12200 & 1200\\
-9400 a 11200 & $+6$ & \textperthousand{} & 12900 en adelante & 50 & &\\
-11200 a 12800 & $-4$ & \textperthousand{} & & & &\\ \bottomrule\end{tabular}\end{center}
-Hay siete señales. La entrada del apartadero ($s=\SI{6300}{m}$) está en rojo y abre cuando el tren pasa \SI{14}{s} a menos de \SI{25}{\kmh} en los últimos \SI{450}{m}.
+\subsection{Descripción geométrica común}\label{sec:geo}
+La vía es una curva del espacio descrita por su posición $s$ (m), el rumbo $\psi(s)$, medido desde el norte en sentido horario, y la cota $z(s)$. El eje en planta y el alzado salen de
+\begin{equation}\frac{\mathrm dx}{\mathrm ds}=\operatorname{sen}\psi,\qquad\frac{\mathrm dy}{\mathrm ds}=\cos\psi,\qquad\frac{\mathrm d\psi}{\mathrm ds}=\kappa(s),\qquad\frac{\mathrm dz}{\mathrm ds}=\frac{i(s)}{1000},\end{equation}
+con $x$ hacia el este, $y$ hacia el norte, $\kappa=1/\rho$ la curvatura (positiva a la derecha) e $i$ la inclinación en milésimas. Como $i$ es pequeña, la longitud en planta y la longitud real se toman iguales: el error es $i^2/2\approx\num{2e-4}$ en 20 milésimas.
 
+La dinámica solo usa tres funciones de esa geometría: $\bar i(s)$, que da la componente del peso; $|\kappa(s)|$, que da la resistencia de curva, y el límite de velocidad. El resto (relieve, túneles, árboles) es visual, salvo la luz y el sonido dentro de los túneles. No se modelan el peralte ni el sobreancho.
+
+\textbf{Apoyo de los vehículos.} Cada caja descansa en los pivotes de sus dos bogies, que están siempre sobre el eje de la vía, y cada bogie toma el rumbo del tramo que pisa. En la locomotora los pivotes distan \SI{11.69}{m}. En una curva de \SI{300}{m} el bogie gira $\arcsin\left(5{,}85/300\right)\approx 1{,}1^\circ$ respecto a la caja. Las ruedas giran $s/r$, más lo que añada el patinaje.
+
+\subsection{Línea de Las Heras}
+Todo en ella es una elección didáctica\E: una rampa que obliga a trabajar al motor, una bajada larga para el freno dinámico, curvas amplias, límites que cambian y una señal en rojo.
+\begin{figure}[ht]\centering\includegraphics[width=\linewidth]{r/lh_plano.pdf}\caption{Planta de la línea de Las Heras sobre su relieve, con curvas de nivel cada 10~m. En rojo, recta; en azul, curva y su radio en metros. Los números negros son kilómetros y los de colores, las señales de la tabla, con su aspecto inicial. El norte queda a la derecha.}\label{fig:lhp}\end{figure}
+\begin{figure}[ht]\centering\includegraphics[width=\linewidth]{r/lh_perfil.pdf}\caption{Las Heras: perfil longitudinal con las señales, inclinación, curvatura con los radios en metros, y límites de velocidad frente a la marcha del piloto automático con 420~t remolcadas.}\label{fig:lhq}\end{figure}
+
+\textbf{Alzado.} La inclinación es constante por tramos y se suaviza con la media de tres puntos separados \SI{60}{m}, $\bar i(s)=\tfrac13\left[i(s-60)+i(s)+i(s+60)\right]$, que hace de acuerdo vertical.
+\textbf{Planta.} Cada curva tiene radio constante y dos transiciones de \SI{110}{m} en las que la curvatura crece linealmente, es decir, clotoides de parámetro $A=\sqrt{110\,\rho}$. El eje se integra con paso de \SI{5}{m}.
+\begin{center}\small\begin{tabular}{@{}lr@{\hspace{2em}}lr@{\hspace{2em}}lrr@{}}\toprule
+\multicolumn{2}{@{}l}{Inclinación (\textperthousand{})} & \multicolumn{2}{l}{Límite (km/h)} & \multicolumn{3}{l@{}}{Curvas: tramo, radio (m) y sentido}\\\midrule
+0 a 900 & 0 & 0 a 900 & 50 & 1500 a 2300 & 1100 & derecha\\
+900 a 2600 & $+8$ & 900 a 3000 & 100 & 3100 a 3800 & 560 & izquierda\\
+2600 a 4200 & $+13$ & 3000 a 3950 & 70 & 5200 a 6000 & 1300 & derecha\\
+4200 a 5600 & $-3$ & 3950 a 7500 & 100 & 7600 a 8500 & 900 & izquierda\\
+5600 a 7400 & $-12$ & 7500 a 8650 & 90 & 9900 a 10700 & 1000 & derecha\\
+7400 a 9400 & $-5$ & 8650 a 12900 & 100 & 11600 a 12200 & 1200 & izquierda\\
+9400 a 11200 & $+6$ & 12900 en adelante & 50 & & &\\
+11200 a 12800 & $-4$ & & & & &\\
+12800 en adelante & 0 & & & & &\\\bottomrule\end{tabular}\end{center}
+
+\textbf{Señales.} Cada una tiene una baliza previa a \SI{300}{m} y otra a \SI{3}{m} del pie; sus efectos están en la sección~\ref{sec:asfa}.
+\begin{center}\small\begin{tabularx}{\linewidth}{@{}rlrrX@{}}\toprule N.º & Señal & $s$ (m) & Baliza previa & Aspecto\\\midrule
+1 & Salida de Valdeoca & 480 & 180 & Vía libre\\
+2 & Avanzada del apartadero & 4700 & 4400 & Anuncio de parada\\
+3 & Entrada del apartadero & 6300 & 6000 & Parada; pasa a vía libre tras \SI{14}{s} a menos de \SI{25}{\kmh} en los últimos \SI{450}{m}\\
+4 & Intermedia & 8900 & 8600 & Vía libre\\
+5 & Avanzada de Las Heras & 11400 & 11100 & Anuncio de parada\\
+6 & Entrada de Las Heras & 12950 & 12650 & Anuncio de parada\\
+7 & Salida de Las Heras & 14120 & 13820 & Parada; el tren se detiene antes, en $s=\SI{13990}{m}$\\\bottomrule\end{tabularx}\end{center}
+\textbf{Carteles y otros puntos.} Hay carteles de velocidad al comienzo de cada límite y poste hectométrico cada \SI{100}{m}. El paso a nivel está en $s=\SI{9500}{m}$; lo anuncian un cartelón en 8488 («P.\,N. a 1000 m»), la señal de protección en 8515 y el cartelón de silbar en 8988. En 6050 cruza un paso superior de carretera. Los andenes ocupan de 90 a \SI{330}{m} en Valdeoca y de 13760 a \SI{14010}{m} en Las Heras.
+
+\textbf{Relieve.} La altura del terreno a una distancia $d$ de la vía es una suma de ruidos suaves de tres tamaños, de unos 50, 200 y \SI{900}{m}, que se anulan junto a la plataforma y en las estaciones. Es decorativo y no interviene en la marcha.
+
+\subsection{Línea de Canfranc: Castiello de Jaca – Villanúa}
+Es parte de la línea de Zaragoza a Canfranc, en el valle del río Aragón. Para ganar 164~m en menos de nueve kilómetros, el trazado da media vuelta dentro del túnel 6, rodea la ladera por el viaducto de Cenarbe y vuelve, por el túnel 8, a pasar junto al 6: a \SI{16}{m} en planta y \SI{48}{m} más arriba.
+\begin{figure}[ht]\centering\includegraphics[width=\linewidth]{r/cf_situacion.pdf}\caption{Situación del tramo. Relieve del MDT05 del IGN; coordenadas UTM, huso 30, ETRS89, en kilómetros. El recuadro es el encuadre de las figuras~\ref{fig:mdt} y~\ref{fig:orto}.}\label{fig:sit}\end{figure}
+
+\textbf{Procedencia.} Aquí las marcas \M, \D{} y \E{} no bastan. Estas son las fuentes y el uso que se hace de cada una:
+\begin{center}\small\begin{tabularx}{\linewidth}{@{}lXX@{}}\toprule Dato & Fuente & Tratamiento\\\midrule
+Eje en planta & Redes de Transporte del IGN, línea de ferrocarril & Spline cúbica, puntos cada \SI{2}{m} y filtro gaussiano de \SI{18}{m}\\
+Punto kilométrico & Postes kilométricos de la misma capa & Interpolación lineal entre postes\\
+Rasante & Perfil longitudinal de 1937 & Ajustada al MDT en los tramos a cielo abierto\\
+Túneles, puentes y casillas & Perfil de 1937 y capa del IGN & Bocas y longitudes\\
+Relieve & MDT05 (hojas 144, 145, 176 y 177) & Malla de \SI{5}{m} junto a la vía, de \SI{40}{m} hasta 10~km y de \SI{160}{m} hasta el horizonte\\
+Color y bosque lejanos & Ortofoto PNOA & Mosaico a \SI{4}{m} por píxel; el bosque se deduce del color\\
+Muros, postes y ambiente & Vídeo de cabina & Situados a ojo\E\\\bottomrule\end{tabularx}\end{center}
+\begin{figure}[p]\centering\includegraphics[width=\linewidth]{r/cf_mdt.pdf}\caption{Trazado sobre el modelo digital del terreno (MDT05, IGN). Curvas de nivel cada 20~m, con las maestras cada 100~m. En rojo, a cielo abierto; en discontinua, túnel; en azul, viaducto y puentes metálicos. Los círculos blancos son kilómetros.}\label{fig:mdt}\end{figure}
+\begin{figure}[p]\centering\includegraphics[width=\linewidth]{r/cf_orto.pdf}\caption{Trazado sobre la ortofoto (PNOA, IGN). El mosaico se compuso con capturas; donde no llega se ve el relieve en gris.}\label{fig:orto}\end{figure}
+
+\subsubsection{Planimetría}
+El rumbo $\psi$ se obtiene de las coordenadas filtradas, y la curvatura que usa la dinámica es $\kappa(s)=\left[\psi(s+8)-\psi(s-8)\right]/16$. El filtro redondea las entradas en curva, de modo que no hace falta modelar transiciones aparte. Las hojas siguientes dan el detalle por tramos. La tabla resume las 17 curvas detectadas donde $\rho<\SI{2500}{m}$; el radio es el característico de cada una, redondeado a \SI{10}{m}\D. Las curvas 4 y 5 agrupan alineaciones seguidas del mismo sentido.
+\begin{center}\footnotesize\setlength{\tabcolsep}{3.6pt}\begin{tabular}{@{}lrrlrr@{\hspace{1.6em}}lrrlrr@{}}\toprule Curva & Desde & Hasta & Sentido & $\rho$ (m) & Giro & Curva & Desde & Hasta & Sentido & $\rho$ (m) & Giro\\\midrule C1 & 8,940 & 9,358 & der. & 300 & 64$^\circ$ & C10 & 14,910 & 15,332 & der. & 480 & 42$^\circ$\\ C2 & 9,506 & 9,804 & der. & 290 & 44$^\circ$ & C11 & 15,402 & 15,740 & izq. & 470 & 30$^\circ$\\ C3 & 9,888 & 10,148 & izq. & 290 & 37$^\circ$ & C12 & 15,884 & 15,998 & der. & 670 & 7$^\circ$\\ C4 & 10,414 & 11,654 & der. & 280 & 213$^\circ$ & C13 & 16,086 & 16,220 & izq. & 480 & 12$^\circ$\\ C5 & 11,670 & 13,076 & izq. & 300 & 254$^\circ$ & C14 & 16,284 & 16,420 & der. & 360 & 15$^\circ$\\ C6 & 13,536 & 13,842 & der. & 310 & 43$^\circ$ & C15 & 16,436 & 16,922 & izq. & 290 & 78$^\circ$\\ C7 & 14,004 & 14,170 & izq. & 360 & 17$^\circ$ & C16 & 16,934 & 17,216 & der. & 330 & 40$^\circ$\\ C8 & 14,280 & 14,498 & der. & 310 & 27$^\circ$ & C17 & 17,272 & 17,544 & izq. & 300 & 39$^\circ$\\ C9 & 14,534 & 14,780 & izq. & 290 & 31$^\circ$ &  & & & & & \\\bottomrule\end{tabular}\end{center}\begin{figure}[p]\centering\includegraphics[width=\linewidth]{r/cf_hoja1.pdf}\\[3mm]\includegraphics[width=\linewidth]{r/cf_hoja2.pdf}\caption{Planimetría, hojas 1 y 2. C$n$: curva de la tabla y radio en metros. Rayas cada 100~m, círculos cada 500~m y curvas de nivel cada 10~m. S: cartelón de silbar.}\end{figure}
+\begin{figure}[p]\centering\includegraphics[width=\linewidth]{r/cf_hoja3.pdf}\\[3mm]\includegraphics[width=\linewidth]{r/cf_hoja4.pdf}\caption{Planimetría, hojas 3 y 4. C$n$: curva de la tabla y radio en metros. Rayas cada 100~m, círculos cada 500~m y curvas de nivel cada 10~m. S: cartelón de silbar.}\end{figure}
+
+\subsubsection{Perfil longitudinal}
+El perfil de 1937 es muy simple: horizontal en Castiello, a \SI{908.70}{m}, hasta el pk 8,930; rampa única de 19,91 milésimas durante \SI{8270}{m}; y horizontal en Villanúa, a \SI{1073.34}{m}, desde el pk 17,201.
+
+La plataforma actual no coincide exactamente con él. La rasante del modelo suma al perfil $p(s)$ una corrección suave, obtenida al comparar con el MDT los tramos a cielo abierto:
+\begin{equation}z(s)=G_{8}\!\left\{p(s)+G_{80}\!\left[G_{60}\!\left(z_\mathrm{MDT}-p\right)\right]+0{,}45\right\},\end{equation}
+donde $G_n$ es un filtro gaussiano de $n$ puntos (uno cada \SI{2}{m}) y \SI{0.45}{m} es la altura del carril sobre la plataforma\E. La corrección es del orden del metro. Con ella, la inclinación $\bar i(s)=\left[z(s+30)-z(s-30)\right]/0{,}06$ oscila entre 18,0 y 21,4 milésimas, con media de 19,9.
+\begin{figure}[p]\centering\includegraphics[width=\linewidth]{r/cf_perfil.pdf}\caption{Canfranc, por punto kilométrico. De arriba abajo: perfil con los túneles (T, en gris) y los puentes (azul); altura de la vía sobre el terreno; inclinación; curvatura, con el radio de cada curva en metros, y espesor de la nieve en el recorrido nevado. La escala vertical del perfil está muy exagerada.}\label{fig:cfp}\end{figure}
+
+\subsubsection{Túneles, puentes y otros puntos}
+\begin{center}\small\begin{tabularx}{\linewidth}{@{}lrrrrX@{}}\toprule Túnel & Entrada (pk) & Salida (pk) & Long. 1937 (m) & Cotas (m) & Observaciones\\\midrule
+6, «Caracol» & 10,916 & 11,786 & 868 & 949 a 967 & En curva a la derecha\\
+7 & 12,026 & 12,274 & 236 & 971 a 976 & En curva a la izquierda\\
+8 & 13,272 & 13,652 & 375 & 996 a 1004 & Pasa junto al 6, \SI{48}{m} más arriba\\
+9 & 16,254 & 16,512 & 252 & 1055 a 1060 & Tras él, el barranco de Arraguás\\
+10 & 16,800 & 17,216 & 394 & 1066 a 1074 & A la salida termina la rampa\\\bottomrule\end{tabularx}\end{center}
+Las bocas son las del eje del IGN ajustadas al relieve, y por eso la distancia entre ellas difiere algo de la longitud del perfil. El túnel 5, antes de Castiello, y el 11, después de Villanúa, quedan fuera del recorrido. La sección modelada mide \SI{5.2}{m} de ancho y \SI{5.85}{m} de alto sobre el carril\E. La luz ambiente baja en los primeros \SI{28}{m} desde la boca hasta casi cero.
+\begin{center}\small\begin{tabularx}{\linewidth}{@{}rlX@{}}\toprule pk & Elemento & Descripción\\\midrule
+8,682 & Apeadero de Castiello & 909 m. Andén a la izquierda, de 8,668 a 8,754; salida en 8,782\\
+9,242 & Casilla & Vivienda de personal de vía, a la izquierda\\
+9,358 & Paso superior & Arco de piedra de \SI{6.45}{m}, camino al molino de Aratorés\\
+9,791 & Puente del río Aragón & Tramo metálico de \SI{39}{m}, sin balasto\\
+10,746 & Casilla & A la izquierda, antes del túnel 6\\
+12,405 & Casilla & En ruinas, sobre el talud\\
+12,555 & Viaducto de Cenarbe & 28 arcos de \SI{6}{m}, en curva de \SI{300}{m}; \SI{313}{m} en el modelo\\
+14,310 & Casilla & A la izquierda, junto a un camino de herradura\\
+14,713 & Puente & Arco de \SI{7}{m}\\
+15,501 & Casa & Se ve en el vídeo; no figura en el perfil\\
+15,640 & Puente & Arco de \SI{5}{m}\\
+16,662 & Puente de Arraguás & Tramo metálico de \SI{39.3}{m}, sin balasto\\
+17,405 & Villanúa & \SI{1074}{m}. Andén a la izquierda y vía de apartado en desuso; final del recorrido\\\bottomrule\end{tabularx}\end{center}
+\textbf{Señalización.} En este recorrido no hay señales luminosas, balizas ASFA ni pasos a nivel. Solo están los carteles que condicionan la conducción o se ven desde la cabina: el cartelón de apeadero, antes de Castiello (8,611) y de Villanúa (17,297); el de silbar, en 10,760, 11,880, 13,120, 13,672, 14,942 y 16,120; y los postes kilométricos y hectométricos. La posición de los de silbar es aproximada\E. El límite de \SI{60}{\kmh} es una simplificación y no representa los límites reales de la línea\E.
+\begin{figure}[ht]\centering\includegraphics[width=\linewidth]{r/cf_sec.pdf}\caption{Secciones transversales del MDT05 con la máquina a escala. Las cotas se miden desde el carril. El terraplén, las pilas y las vigas se han dibujado encima: el MDT solo da el terreno.}\label{fig:sec}\end{figure}
+
+\subsubsection{Marcha en rampa continua}
+En una rampa larga la velocidad la fija el equilibrio entre tracción y peso. En 19,9 milésimas en recta, con el motor en el punto 8, el modelo da \SI{36.5}{\kmh} con 7 vagones y \SI{20.7}{\kmh} con 12. En una curva de \SI{300}{m}, que añade 2 milésimas, bajan a 33,5 y \SI{18.4}{\kmh}. Con 800~t el tren sube muy cerca de la velocidad mínima continua, \SI{18}{\kmh}\M: por eso es el límite de carga en este recorrido.
+\begin{figure}[ht]\centering\includegraphics[width=\linewidth]{r/cf_marcha.pdf}\caption{Viajes del piloto automático en Canfranc. En gris, los túneles.}\label{fig:cfm}\end{figure}
+\begin{center}\footnotesize\setlength{\tabcolsep}{4.5pt}\begin{tabular}{@{}lrrrrr@{}}\toprule & Sola & 7 vagones & 12 vagones & 7 vag., nieve & 7 vag., lluvia\\\midrule Masa total (t) & 110 & 530 & 910 & 530 & 530\\ Tiempo de viaje & 10 min 12 s & 15 min 51 s & 26 min 39 s & 16 min 23 s & 15 min 53 s\\ Velocidad máxima (km/h) & 57,7 & 36,8 & 29,5 & 35,4 & 36,7\\ Gasóleo (l) & 23,4 & 101,5 & 174,2 & 104,9 & 101,5\\ Trabajo de tracción (kWh) & 64 & 288 & 482 & 297 & 288\\ \quad para subir el desnivel (kWh) & 49 & 237 & 406 & 237 & 237\\ \quad para vencer la resistencia (kWh) & 14 & 48 & 73 & 57 & 48\\ \bottomrule\end{tabular}\end{center}
+Subir el desnivel se lleva más del 80~\% del trabajo de tracción con 7 y 12 vagones. En Las Heras, con casi el mismo nivel en la salida y en la llegada, todo ese trabajo acaba en rodadura y freno.
+
+\subsection{Nieve y cuña quitanieves}\label{sec:nieve}
+Solo en Canfranc. Es una hipótesis de principio a fin\E; sirve para que la marcha responda a la nieve de forma razonable, no para calcular un quitanieves.
+
+\textbf{Espesor.} Crece donde el viento la deja, en trincheras, bocas de túnel y doce ventisqueros fijos:
+\begin{equation}h(s)=b(s)\left[0{,}42+0{,}78\,A(s)+0{,}03\operatorname{sen}(0{,}31\,s)\right]\ \text{m},\end{equation}
+con $A\in[0,1]$ el índice de acumulación, que se calcula con la altura de los taludes a 6,5 y \SI{8.5}{m} del eje, y $b$ un factor que la anula a partir de \SI{11}{m} dentro de los túneles. En viaducto y puentes, $h=\SI{0.36}{m}$.
+
+\textbf{Montón.} La cuña corta un ancho $B=\SI{3.1}{m}$. La nieve se acumula delante y sale hacia los lados, más deprisa cuanto mayor es la velocidad. El volumen empujado $W$ cumple
+\begin{equation}\frac{\mathrm dW}{\mathrm ds}=B\,h-k\,W,\qquad k=0{,}55+1{,}1\,\frac{v}{12}\ \ (\si{1/m},\ v\text{ en }\si{m/s}).\end{equation}
+\textbf{Resistencia añadida}, en kN, con densidad $\varrho=\SI{0.25}{t/m^3}$:
+\begin{equation}R_\mathrm{n}=\underbrace{0{,}085\,\varrho B h v^2}_{\text{apartar la nieve}}+\underbrace{0{,}86\,W\min(1,2v)}_{\text{empujar el montón}}+\underbrace{2{,}6\,h}_{\text{compactar}}.\end{equation}
+Se suma a $R$. Con \SI{0.42}{m} de nieve a \SI{40}{\kmh} son unos \SI{5}{kN}, un 4~\% del esfuerzo con 7 vagones; en un ventisquero de \SI{1.2}{m}, unos \SI{15}{kN}. El viaje con 7 vagones se alarga alrededor de medio minuto. La nieve no reduce la adherencia en el modelo, aunque en la realidad sí lo haría.
+
+\clearpage
 \section{Dinámica longitudinal}
 El tren se trata como una masa única con un grado de libertad; no hay holguras ni muelles de enganche. Las masas remolcadas son $M_r=0$, 420 u 800~t, con 0, 7 o 12 vagones, y la locomotora aporta $M_L=\SI{110}{t}$. Las inercias giratorias se incluyen con $\lambda=\num{1.07}$\E:
 \begin{equation}\lambda\,(M_L+M_r)\,\dot v = F\,r-F_g-\operatorname{sgn}(v)\left(R+F_d+F_a\right),\end{equation}
@@ -104,6 +214,8 @@ con $r\in\{-1,0,1\}$ la posición del inversor, $F$ el esfuerzo de tracción, $F
 \begin{equation}F_g=\frac{g}{1000}\left[M_L\,\bar i(s)+\tfrac{1}{2}M_r\left(\bar i(s-0{,}3L)+\bar i(s-0{,}8L)\right)\right].\end{equation}
 \textbf{Resistencia al avance}\E, con $V$ en km/h y $\kappa$ la curvatura en \si{1/m}. Son expresiones cuadráticas del tipo Davis, más la resistencia de curva $600/\rho$ milésimas:
 \begin{equation}R=\underbrace{\frac{110\cdot16+20V+0{,}55V^2}{1000}}_{\text{locomotora}}+\underbrace{\frac{M_r}{100}\left(2+\frac{V^2}{2400}\right)}_{\text{vagones}}+\underbrace{\frac{600\,g\,(M_L+M_r)\,|\kappa|}{1000}}_{\text{curva}}.\end{equation}
+En el recorrido nevado se añade la resistencia de la cuña, $R_\mathrm{n}$ (sección~\ref{sec:nieve}).
+
 \textbf{Reposo.} El tren se queda parado si $|v|<\SI{0.02}{m/s}$ y $|Fr-F_g|\leq R+F_a+R_0$, donde $R_0=\num{0.02}M_r$ representa el despegue de los cojinetes (\SI{1}{kN} si va sola)\E.
 
 \section{Cadena de tracción}
@@ -244,7 +356,7 @@ Las condiciones proceden del manual\M.
 Todo frenado de urgencia abre el control neumático y corta la tracción. Se repone en orden:
 \begin{center}\begin{tikzpicture}[node distance=10mm]\node[caja](a){Abierto};\node[caja,right=30mm of a](b){Armado};\node[caja,right=30mm of b](c){Repuesto};\draw[fl](a)--node[et,above]{sin urgencia, ralentí,\\ inversor en NEUTRO}(b);\draw[fl](b)--node[et,above]{inversor en\\ marcha}(c);\draw[fl](c)to[bend left=22]node[et,below]{urgencia: ASFA, hombre muerto, seta o válvula de socorro}(a);\end{tikzpicture}\end{center}
 
-\section{Seguridad: hombre muerto y ASFA}
+\section{Seguridad: hombre muerto y ASFA}\label{sec:asfa}
 \textbf{Hombre muerto.} Vigila con el inversor en marcha y más de \SI{2}{\kmh}. A los \SI{30}{s} sin soltar y volver a pisar\M{} suena el aviso; \SI{2.5}{s} después\E, frenado de urgencia.
 
 \textbf{ASFA analógico.} Hay dos balizas por señal, la previa a \SI{300}{m} y la de señal a \SI{3}{m}. Se leen si hay baja tensión y la llave está conectada.
@@ -351,6 +463,7 @@ El error de cierre de la ecuación~\eqref{eq:bal} es inferior a \SI{0.0001}{kWh}
 \item Las constantes eléctricas y térmicas son globales. No hay transiciones serie-paralelo ni campo debilitado explícitos: van incluidos en la curva de esfuerzo.
 \item El consumo no distingue temperatura, estado del motor ni transitorios.
 \item No se modelan el freno de vacío ni el ASFA digital.
+\item En Canfranc, el trazado y el relieve son reales, pero el límite de velocidad, la vegetación, los edificios y la posición de algunos carteles son aproximados. No sirve como documento técnico de la línea.
 \end{itemize}
 
 \appendix
@@ -369,6 +482,9 @@ t\_s, pk\_m & Tiempo y posición\\ v\_kmh, limite\_kmh, a\_ms2 & Velocidad, lím
 \end{itemize}
 \section*{Fuentes}\addcontentsline{toc}{section}{Fuentes}
 \begin{itemize}
+\item Instituto Geográfico Nacional. Redes de Transporte, MDT05 y ortofotos del PNOA. CC BY 4.0, \url{https://www.scne.es}. Los mapas de este documento son obra derivada.
+\item Perfil longitudinal de la línea de Jaca a Canfranc, 1937.
+\item Vídeo de cabina de Castiello a Villanúa.
 \item MACOSA. \emph{Manual del Maquinista}, locomotora diésel-eléctrica J16CW/AC, serie 319-200. Julio de 1984.
 \item Tabla de consumo de motores EMD 567 y 645 citada en \url{https://railroad.net/post427897.html} (consulta de diciembre de 2026).
 \item Expresiones de uso general en ingeniería ferroviaria: resistencia de Davis, adherencia de Curtius y Kniffler y recta de Willans, con coeficientes propios.
